@@ -48,3 +48,33 @@ export function placeResponse(view: { width: number; height: number }, anchor: P
   const result = candidates[0] ?? (speakerBoat ? placeResponse(view, anchor, boat, width, height) : { left: clampX(anchor.x - width / 2), top: boat.top - height - 14, below: false })
   return { left: result.left, top: result.top, below: result.below, tailX: Math.max(18, Math.min(width - 18, anchor.x - result.left)) }
 }
+
+/** Keep an aside on the same end of its boat throughout a pass. */
+export function placeAside(view: {width: number; height: number}, source: Rect, player: Rect,
+  width: number, height: number, previousBelow?: boolean) {
+  const x = (source.left + source.right) / 2
+  const y = (source.top + source.bottom) / 2
+  const left = Math.max(10, Math.min(view.width - width - 10, x - width / 2))
+  // Ease out of the protected area before the two rectangles meet horizontally.
+  const gap = Math.max(player.left - left - width, left - player.right)
+  const avoidance = Math.max(0, Math.min(1, 1 - gap / 64))
+  const lowest = view.height - height - 72
+  const highest = 100
+  const below = previousBelow ?? y > (player.top + player.bottom) / 2
+  function position(after: boolean) {
+    const target = after ? source.bottom + 8 : source.top - height - 8
+    const boundary = after ? player.bottom + 6 : player.top - height - 6
+    const adjustment = after ? Math.max(0, boundary - target) : Math.min(0, boundary - target)
+    const safe = target + adjustment * avoidance
+    const top = Math.min(lowest, Math.max(highest, safe))
+    const rect = { left, top, right: left + width, bottom: top + height }
+    const valid = !overlaps(rect, player) && (after ? top >= y + 16 : rect.bottom <= y - 16)
+    return { left, top, below: after, tailX: 0, valid }
+  }
+  const first = position(below)
+  // Once the line has appeared, fade at the edge instead of flipping across the hull.
+  const choice = first.valid || previousBelow !== undefined ? first : position(!below)
+  const clearance = choice.below ? choice.top - y : y - choice.top - height
+  const edge = Math.min(source.right, view.width - source.left, source.bottom, view.height - source.top)
+  return { ...choice, opacity: choice.valid ? Math.max(0, Math.min(1, edge / 42, (clearance - 16) / 24)) : 0 }
+}

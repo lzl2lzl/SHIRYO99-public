@@ -1,9 +1,9 @@
 import { createRowing, START_MINUTE, clockDisplayAt, type RowingState } from '../model.ts'
-import { IMPLEMENTED_WEEK, UPGRADE_DIALOGUE, upgradeAt } from '../progression/catalog.ts'
+import { IMPLEMENTED_WEEK, MAX_PRACTICE_SECONDS, UPGRADE_DIALOGUE, practiceAt } from '../progression/catalog.ts'
 import { createEvolution } from '../progression/evolution.ts'
 
 export const SAVE_FORMAT = 'SHIRYO99/i-hate-rowing'
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
 export const MAX_SAVE_BYTES = 1024 * 1024
 export const METERS_PER_WORLD_UNIT = .025 // A 200-unit hull is about five metres, regardless of screen size.
 export interface RunIdentity { runId: string; startedAt: string }
@@ -36,7 +36,7 @@ const calendarChat = object({ ...timedLines, key: text(24), birthday: nullable(r
 const motion = object({ speed: number(0, 200), lane: number(-1000, 1000), amplitude: number(0, 500), frequency: positive, phase: n,
   pulseFrequency: positive, pulsePhase: n, style: one('steady', 'resting', 'wobbly', 'fast', 'distracted'), direction: one(-1, 1), pauseLength: positive, cycle: number(.01, 1e6) })
 const boat = object({ id: integer(), x: n, y: n, heading: n, motion: optional(motion), chiefChecked: optional(boolean), chiefSurname: optional(text(20)),
-  chiefGreeted: optional(boolean), chiefNight: optional(integer()), chiefTalking: optional(boolean), departing: optional(boolean), departureReason: optional(one('collision','spin','closing')),
+  chiefGreeted: optional(boolean), chiefNight: optional(integer()), chiefTalking: optional(boolean), splashedAt: optional(positive), forgottenAt: optional(positive), bumped: optional(boolean), departing: optional(boolean), departureReason: optional(one('collision','spin','closing')),
   departureRemark: optional(boolean), accidentalContact: optional(boolean), nextChatAt: optional(n), strokePhase: optional(n), stopped: optional(boolean) })
 const action = one('rest','stroke','strong','refuse','push','reverse','miss'), moodLine = one('tired','protest','huff')
 const point = { x: n, y: n, age: positive }
@@ -47,7 +47,7 @@ const stateRule = object({
   shiroAction: action, ryoAction: action, shiroUntil: n, ryoUntil: n,
   ryoMood: object({ strokes: integer(), phase: one('cooperating','strike','mischief'), nagCount: integer(), lastNag: n, lastReverse: n, revenge: boolean,
     reverseSpoken: boolean, pending: array(moodLine, 3), speech: nullable(moodLine), age: positive }),
-  progression: object({ level: integer(0, IMPLEMENTED_WEEK), pending: array(integer(1, IMPLEMENTED_WEEK), IMPLEMENTED_WEEK),
+  progression: object({ level: integer(0, IMPLEMENTED_WEEK), practiceSeconds: number(0, MAX_PRACTICE_SECONDS), pending: array(integer(1, IMPLEMENTED_WEEK), IMPLEMENTED_WEEK),
     presentation: nullable(object({ week: integer(1, IMPLEMENTED_WEEK), phase: one('dialogue','reveal'), line: integer(0,40), age: positive })) }),
   skills: object({ waiting: nullable(object({ who: rower, at: n })), lastPairAt: n, streak: integer(0,4), pairs: integer(), dashUntil: n, wakeTimer: positive,
     wake: array(object({ ...point, heading: n }), 24),
@@ -60,12 +60,22 @@ const stateRule = object({
   firstChiefSeen: boolean, daily: object({ chat: nullable(dailyChat), pending: array(dailyChat, 32), lastFinished: n }),
   calendar: object({ chat: nullable(calendarChat), pending: nullable(calendarChat), celebration: nullable(object({ birthday: rower, age: positive })) }),
   collisionCooldown: positive, collisions: integer(), trafficNextAt: n,
-  coupleChat: nullable(object({ boatId: integer(), kind: one('leaving','night','resting','wobbly','steady','distracted','fast','sunset'), lines: array(text(), 8), line: integer(0,8), age: positive })),
+  coupleChat: nullable(object({ boatId: integer(), kind: one('splash','forget','leaving','night','resting','wobbly','steady','distracted','fast','sunset'), lines: array(text(), 8), line: integer(0,8), age: positive })),
   coupleChatNextAt: n,
 })
 
 function date(value: unknown) { return typeof value === 'string' && value.length <= 30 && Number.isFinite(Date.parse(value)) }
 const envelopeRule = object({ format: one(SAVE_FORMAT), version: one(SAVE_VERSION), runId: text(80), startedAt: date, savedAt: date, dockOrigin: n, state: stateRule })
+
+// Versions 1 and 2 tied growth to the calendar. Convert the fraction toward the next skill.
+function migratePractice(level: number, minutes: number) {
+  const oldUpgradeAt = (skill: number) => skill * 7 * 1440 + 8 * 60 + 31
+  const start = level ? oldUpgradeAt(level) : START_MINUTE
+  if (minutes + 1e-7 < start) throw new Error('旧存档中的技能进度与日期不匹配。')
+  if (level === IMPLEMENTED_WEEK) return MAX_PRACTICE_SECONDS
+  const fraction = Math.max(0, Math.min(.999, (minutes - start) / (oldUpgradeAt(level + 1) - start)))
+  return practiceAt(level) + fraction * (practiceAt(level + 1) - practiceAt(level))
+}
 
 /** Validate imports and database reads before they can become live simulation state. */
 export function validateSave(value: unknown): SaveFile {
@@ -73,7 +83,16 @@ export function validateSave(value: unknown): SaveFile {
   if (value && typeof value === 'object' && 'version' in value && value.version === 1) {
     const old = value as { format?: unknown; state?: { progression?: { level?: unknown }; skills?: Record<string, unknown> } }
     if (old.format !== SAVE_FORMAT || !old.state?.skills || 'evolution' in old.state.skills || typeof old.state.progression?.level !== 'number' || old.state.progression.level > 4) throw new Error('旧存档结构不完整，无法迁移。')
-    value = { ...old, version: SAVE_VERSION, state: { ...old.state, skills: { ...old.state.skills, evolution: createEvolution() } } }
+    value = { ...old, version: 2, state: { ...old.state, skills: { ...old.state.skills, evolution: createEvolution() } } }
+  }
+  if (value && typeof value === 'object' && 'version' in value && value.version === 2) {
+    const old = value as { state?: { minutes?: unknown; progression?: { level?: unknown; practiceSeconds?: unknown } } }
+    const progress = old.state?.progression, level = progress?.level, minutes = old.state?.minutes
+    if (!progress || typeof level !== 'number' || !integer(0, IMPLEMENTED_WEEK)(level)
+      || typeof minutes !== 'number' || !Number.isFinite(minutes) || 'practiceSeconds' in progress) {
+      throw new Error('旧存档结构不完整，无法迁移。')
+    }
+    value = { ...old, version: SAVE_VERSION, state: { ...old.state, progression: { ...progress, practiceSeconds: migratePractice(level, minutes) } } }
   }
   if (value && typeof value === 'object' && 'version' in value && value.version !== SAVE_VERSION) throw new Error('这个存档版本暂不支持，请使用对应版本的游戏。')
   if (!envelopeRule(value)) throw new Error('这不是有效的「我讨厌划船」存档，或存档内容已损坏。')
@@ -82,12 +101,14 @@ export function validateSave(value: unknown): SaveFile {
   for (const chat of [s.daily.chat, ...s.daily.pending, s.calendar.chat, s.calendar.pending, s.coupleChat]) {
     if (chat && (!chat.lines.length || chat.line >= chat.lines.length)) throw new Error('存档中的对白进度不完整。')
   }
+  if (s.couples.some(b => (b.splashedAt !== undefined && (b.forgottenAt !== undefined || b.splashedAt > s.elapsed || s.progression.level < 10))
+    || (b.forgottenAt !== undefined && (b.forgottenAt > s.elapsed || s.progression.level < 17)))) throw new Error('情侣船的记忆记录不完整。')
   const ids = new Set(s.couples.map(b => b.id))
   if (ids.size !== s.couples.length || s.couples.some(b => b.id >= s.nextCoupleId)) throw new Error('存档中的船只记录不完整。')
   for (const event of [s.encounter, s.chiefVisit, s.coupleChat]) if (event && !ids.has(event.boatId)) throw new Error('存档中的说话船只不存在。')
   if (s.chiefVisit && s.chiefVisit.done !== (s.chiefVisit.line === 9)) throw new Error('存档中的课长对话进度不完整。')
   const p = s.progression, show = p.presentation
-  if ((p.level && s.minutes + 1e-7 < upgradeAt(p.level)) || p.pending.some((week,i) => week > p.level || (i > 0 && week <= p.pending[i-1]))
+  if ((p.practiceSeconds + 1e-7 < practiceAt(p.level) || (p.level < IMPLEMENTED_WEEK && p.practiceSeconds >= practiceAt(p.level + 1))) || p.pending.some((week,i) => week > p.level || (i > 0 && week <= p.pending[i-1]))
     || (show && (show.week > p.level || p.pending.includes(show.week)))
     || (show?.phase === 'dialogue' && !UPGRADE_DIALOGUE[show.week]?.[show.line])) throw new Error('存档中的技能进度与当前版本不匹配。')
   return save
@@ -121,7 +142,8 @@ export function freshRun() {
   return captureSave(newRunIdentity(), state, state.y)
 }
 export function checkpointKey(s: RowingState) {
-  return [s.opening, s.dialogue, s.progression.level, s.progression.presentation?.week, s.progression.presentation?.phase,
+  const action = s.coupleChat?.kind === 'splash' || s.coupleChat?.kind === 'forget' ? s.coupleChat : null
+  return [action?.boatId, action?.kind, s.opening, s.dialogue, s.progression.level, s.progression.presentation?.week, s.progression.presentation?.phase,
     s.daily.chat?.kind, s.daily.chat?.line, s.calendar.chat?.key, s.calendar.chat?.line, s.calendar.celebration?.birthday,
     s.chiefVisit?.boatId, s.chiefVisit?.line, s.chiefVisit?.done, s.ryoMood.phase, s.ryoMood.reverseSpoken].join('|')
 }

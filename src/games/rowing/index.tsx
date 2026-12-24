@@ -1,24 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type KeyboardEvent } from 'react'
 import type { GameDefinition, GameScreenProps } from '../../engine/types'
-import { chiefLines, clockDisplayAt, createRowing, EVENING_LINES, complaintSeconds, periodAt, row, tickRowing, progressionBlocked, type Rower } from './model'
+import { coupleAction, targetCouple, chiefLines, clockDisplayAt, createRowing, EVENING_LINES, complaintSeconds, periodAt, row, tickRowing, progressionBlocked, type Rower } from './model'
 import { bankPath, bankX, riverDetails } from './scenery'
-import { placeResponse, rowingBounds, coupleTextBounds } from './bubble-layout'
+import { placeAside, placeResponse, rowingBounds, coupleTextBounds } from './bubble-layout'
 import { BirthdayMoment } from './BirthdayMoment'
 import { CALENDAR_EPOCH } from './calendar'
 import { RYO_MOOD_LINES } from './ryo-mood'
-import { IMPLEMENTED_WEEK, upgradeAt, UPGRADE_CLOCK, WEEK_MINUTES } from './progression/catalog'
+import { IMPLEMENTED_WEEK, practiceAt } from './progression/catalog'
 import { createProgression, upgradeDialogue } from './progression/state'
 import { bowLift } from './progression/skills'
 import { LevelUpMoment } from './progression/LevelUpMoment'
 import { SkillTree, SkillTreeIcon } from './progression/SkillTree'
-import { FLY_UNTIL } from './progression/presentation'
 import { SkillWake } from './progression/SkillWake'
 import { EvolutionScene, EvolutionHull } from './progression/EvolutionScene'
 import { craftScale, realmAltitude } from './progression/evolution'
 import { useRowingSaves } from './saves/useRowingSaves'
 import { SaveMenu } from './saves/SaveMenu'
 import './rowing.css'
-
 
 const ASSETS = `${import.meta.env.BASE_URL}assets/characters/`
 
@@ -64,10 +62,11 @@ export function RowingGame({ onExit }: GameScreenProps) {
       state.effort = true
       state.couples = []
       // Review this birthday, without replaying all earlier upgrade presentations.
-      state.progression = createProgression(Math.max(0, Math.floor((state.minutes - UPGRADE_CLOCK) / WEEK_MINUTES)))
+      state.progression = createProgression(birthday === 'shiro' ? 19 : 22)
     } else if (upgradePreview) {
-      state.minutes = upgradeAt(upgrade) - .15
       state.progression = createProgression(upgrade - 1)
+      state.progression.practiceSeconds = practiceAt(upgrade) - .05
+      state.lastShiro = state.elapsed
       state.eveningSeen = true; state.effort = true; state.couples = []
     }
     if (birthdayPreview || upgradePreview) {
@@ -89,8 +88,7 @@ export function RowingGame({ onExit }: GameScreenProps) {
   const [measuredResponse, setMeasuredResponse] = useState({ text: '', width: 0, height: 0 })
   const held = useRef(new Map<string, Rower>())
   const [treeOpen, setTreeOpen] = useState(false)
-  const treePaused = useRef(false), treeEntry = useRef<HTMLButtonElement>(null)
-  const [treeTarget, setTreeTarget] = useState({ x: 300, y: 804 })
+  const treePaused = useRef(false)
   const showTree = (open: boolean) => { held.current.clear(); treePaused.current = open; setTreeOpen(open) }
   const previewQuery = import.meta.env.DEV ? new URLSearchParams(location.search) : null
   const previewWeek = Number(previewQuery?.get('upgrade'))
@@ -110,17 +108,6 @@ export function RowingGame({ onExit }: GameScreenProps) {
   const announcementDuration = state.opening === 'guide' ? 2 : 1.8
   const announcementOpacity = reduced ? 1 : Math.max(0, Math.min(1, state.openingAge / .25, (announcementDuration - state.openingAge) / .35))
 
-  useLayoutEffect(() => {
-    const root = scene.current, icon = treeEntry.current?.querySelector('svg')
-    if (!root || !icon) return
-    const measure = () => {
-      const a = root.getBoundingClientRect(), b = icon.getBoundingClientRect()
-      setTreeTarget({ x: b.left - a.left + b.width / 2, y: b.top - a.top + b.height / 2 })
-    }
-    measure()
-    const observer = new ResizeObserver(measure); observer.observe(root); observer.observe(icon)
-    return () => observer.disconnect()
-  }, [])
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height }))
@@ -244,19 +231,28 @@ export function RowingGame({ onExit }: GameScreenProps) {
   const responseSpeaker = calendarLine ? calendarLine.who==='ryo'?'月云了':'宇都木士郎' : encounter ? complaining ? '周围的情侣' : '宇都木士郎' : dailyLine ? dailyLine.who === 'ryo' ? '月云了' : '宇都木士郎' : chiefLine?.speaker ?? (moodLine ? '月云了' : upgradeLine ? upgradeLine.who === 'ryo' ? '月云了' : '宇都木士郎' : coupleLine ? '周围的情侣' : '')
   const responseSeat = seats[responseWho === 'ryo' ? 1 : 0]
   const speakingCouple = responseWho === 'couple' ? couple : undefined
-  const plainCouple = Boolean(speakingCouple && !chiefLine && !(encounter && speakingCouple.chiefSurname))
+  const plainCouple = Boolean(speakingCouple && (encounter ? !speakingCouple.chiefSurname : !chiefLine))
   const coupleCenter = speakingCouple ? { x: (speakingCouple.x - state.cameraX) / 390 * size.width, y: 50 + (speakingCouple.y - state.cameraY) / 700 * (size.height - 50) } : undefined
+  const retaliation = complaining && couple?.splashedAt !== undefined && encounter?.complaint === '泼完水还撞人？！还你！'
   const encounterAnchor = coupleCenter ?? { x: responseSeat.x, y: responseSeat.y - 108 * boatScale }
   const responseWidth = plainCouple
-    ? Math.min(210, size.width - 32, Math.max(28, response.length * 14))
+    ? Math.min(202, size.width - 32, 24 + response.length * 15)
     : Math.min(300, size.width - 32, Math.max(112, response.length * 16 + 44, responseSpeaker.length * 12 + 44))
   const responseHeight = measuredResponse.text === response && measuredResponse.width === responseWidth ? measuredResponse.height
-    : plainCouple ? Math.ceil(response.length * 14 / responseWidth) * 22 : 62 + Math.ceil(response.length * 16 / (responseWidth - 40)) * 26
+    : plainCouple ? Math.ceil(response.length * 15 / (responseWidth - 24)) * 23 : 62 + Math.ceil(response.length * 16 / (responseWidth - 40)) * 26
   const protectedBoat = rowingBounds({ x: (state.x - state.cameraX) / 390 * size.width, y: 50 + (state.y - state.cameraY) / 700 * (size.height - 50) - elevation }, radians, boatScale * hullScale, seats)
   const speakerBounds = speakingCouple && coupleCenter ? plainCouple
     ? coupleTextBounds(coupleCenter, speakingCouple.heading, boatScale)
     : rowingBounds(coupleCenter, speakingCouple.heading, boatScale, []) : undefined
-  const responsePosition = placeResponse(size, encounterAnchor, protectedBoat, responseWidth, responseHeight, speakerBounds)
+  const lastAside = useRef<{ id: number; below: boolean; complaint: boolean } | null>(null)
+  const aside = plainCouple && speakerBounds && speakingCouple
+    ? placeAside(size, speakerBounds, protectedBoat, responseWidth, responseHeight,
+        lastAside.current?.id === speakingCouple.id && lastAside.current.complaint === complaining ? lastAside.current.below : undefined)
+    : null
+  useLayoutEffect(() => {
+    lastAside.current = aside && speakingCouple ? { id: speakingCouple.id, below: aside.below, complaint: complaining } : null
+  })
+  const responsePosition = aside ?? placeResponse(size, encounterAnchor, protectedBoat, responseWidth, responseHeight, speakerBounds)
   useLayoutEffect(() => {
     const element = responseElement.current
     if (!element) return
@@ -267,7 +263,7 @@ export function RowingGame({ onExit }: GameScreenProps) {
     measure()
     const observer = new ResizeObserver(measure); observer.observe(element)
     return () => observer.disconnect()
-  }, [response, responseWidth, plainCouple, Boolean(dialogue)])
+  }, [response, responseWidth, plainCouple, speakingCouple?.id, Boolean(dialogue)])
 
   return <main ref={scene} className="rowing-screen" data-period={period} data-effort={state.effort} data-hidden={hidden} data-opening={state.opening ?? 'done'}
     data-skill-level={state.progression.level} data-skill-pairs={state.skills.pairs} data-realm={evolution.realmMix > 1.2 ? 'galaxy' : evolution.realmMix > .15 ? 'clouds' : 'river'} data-altitude={evolution.altitude.toFixed(1)} data-form={evolution.form.toFixed(2)}
@@ -277,25 +273,25 @@ export function RowingGame({ onExit }: GameScreenProps) {
     <div className="rowing-playfield" inert={saves.panel !== null || treeOpen}>
     <header className="rowing-header">
       <div className="rowing-header-left"><button className="rowing-back" onClick={()=>void saves.exit()} aria-label="返回游戏大厅">← 返回</button>
-        {!preview&&<button className="rowing-save-button" onClick={saves.open} aria-label={saves.error?'存档，自动保存未完成':'打开存档菜单'}>存档{saves.error?' !':''}</button>}</div>
+        {!preview&&<button className="rowing-save-button" onClick={saves.open} aria-label={saves.autoError?'存档，查看保存问题':'打开存档菜单'}>存档{saves.autoError?' !':''}</button>}</div>
       <div className="rowing-clock" aria-label={`${clock.date} ${clock.time}`}>
         <span>{clock.date}</span>
         <time dateTime={clock.dateTime}>{clock.time}</time>
       </div>
     </header>
-    {saves.error&&saves.started&&<p className="rowing-save-warning" role="status">自动存档未保存，请打开存档菜单。</p>}
+    {saves.autoError&&saves.started&&!saves.panel&&<p className="rowing-save-warning" role="status">{saves.retrying?'正在重试保存…':saves.autoError}</p>}
     <EvolutionScene evolution={evolution} cameraX={state.cameraX} cameraY={state.cameraY} elapsed={state.elapsed} night={period === 'night'} reduced={reduced}/>
     <div className="rowing-celestial" aria-hidden="true" style={{opacity: .8 * (1 - Math.max(0,evolution.realmMix-1))}}><span /></div>
     <svg className="rowing-water" viewBox="0 0 390 700" preserveAspectRatio="none" aria-hidden="true" style={{opacity:1-Math.min(1,evolution.realmMix)}}>
       <defs><linearGradient id="rowing-water-light" x2=".9" y2="1"><stop stopColor="white" stopOpacity=".14"/><stop offset="1" stopColor="white" stopOpacity="0"/></linearGradient></defs>
       {[false, true].map(right => <g key={String(right)}>
-        <path className="rowing-bank" d={bankPath(state.cameraY, right, 0, state.minutes, state.cameraX)} />
-        <path className="rowing-bank-inner" d={bankPath(state.cameraY, right, 12, state.minutes, state.cameraX)} />
+        <path className="rowing-bank" d={bankPath(state.cameraY, right, 0, state.progression.practiceSeconds, state.cameraX)} />
+        <path className="rowing-bank-inner" d={bankPath(state.cameraY, right, 12, state.progression.practiceSeconds, state.cameraX)} />
       </g>)}
       <path d="M36 -180L275 880H350L110 -180Z" fill="url(#rowing-water-light)"/>
       {details.map(p => <g key={p.id}>
         <path className="rowing-waterline" d={`M${p.x} ${p.y}q12 -5 26 0t22 0`} />
-        <g className="rowing-reeds" transform={`translate(${(bankX(p.y + state.cameraY, p.right, state.minutes) - state.cameraX) + (p.right ? 9 : -9)} ${p.y + 30})`}>
+        <g className="rowing-reeds" transform={`translate(${(bankX(p.y + state.cameraY, p.right, state.progression.practiceSeconds) - state.cameraX) + (p.right ? 9 : -9)} ${p.y + 30})`}>
           <path d="M0 0Q-9 -11 -7 -23M0 0Q1 -16 6 -28M0 0Q10 -6 13 -17" />
           {p.id % 3 === 0 ? <><circle cx="-7" cy="-24" r="3"/><circle cx="6" cy="-28" r="3"/></> : null}
         </g>
@@ -306,18 +302,38 @@ export function RowingGame({ onExit }: GameScreenProps) {
       <SkillWake runtime={state.skills} level={skillLevel} cameraX={state.cameraX} cameraY={state.cameraY} reduced={reduced}/>
       {state.trail.map((p, i) => <ellipse key={i} cx={p.x - state.cameraX} cy={p.y - state.cameraY} rx={5 + p.age * 6} ry={2 + p.age * 2} className="rowing-trail" opacity={Math.max(0, (1 - p.age / 3) * .18)} />)}
     </svg>
-    <div className="rowing-boat-layer rowing-couples" aria-hidden="true">
+    <div className="rowing-boat-layer rowing-couples">
       {state.couples.map(boat => {
+        const action = coupleAction(state, boat)
+        const splashed = boat.splashedAt !== undefined
+        const since = state.elapsed - (boat.splashedAt ?? boat.forgottenAt ?? -100)
         const angle = boat.heading * 180 / Math.PI, stroke = reduced || boat.stopped ? 0 : Math.sin(boat.strokePhase ?? 0) * 24
-        return <div key={boat.id} className="rowing-boat rowing-couple" data-boat={boat.id} data-chief={boat.chiefSurname} data-style={boat.motion?.style} data-departing={boat.departing || false} data-stopped={boat.stopped || false}
+        return <div key={boat.id} className="rowing-boat rowing-couple" data-wet={splashed} data-boat={boat.id} data-chief={boat.chiefSurname} data-style={boat.motion?.style} data-departing={boat.departing || false} data-stopped={boat.stopped || false}
           style={{ left: `${(boat.x - state.cameraX) / 390 * 100}%`, top: `${(boat.y - state.cameraY) / 700 * 100}%`, transform: `translate(-50%, -50%) rotate(${angle}deg)` }}>
-          <svg className="rowing-hull" viewBox="-110 -125 220 250"><EvolutionHull level={skillLevel >= 20 ? 20 : skillLevel >= 16 ? 16 : 0} evolution={evolution} elapsed={state.elapsed} reduced={reduced} back couple/><BoatHull/><EvolutionHull level={skillLevel >= 20 ? 20 : skillLevel >= 16 ? 16 : 0} evolution={evolution} elapsed={state.elapsed} reduced={reduced} couple/>
+          <svg className="rowing-hull" aria-hidden="true" viewBox="-110 -125 220 250"><EvolutionHull level={skillLevel >= 20 ? 20 : skillLevel >= 16 ? 16 : 0} evolution={evolution} elapsed={state.elapsed} reduced={reduced} back couple/><BoatHull/><EvolutionHull level={skillLevel >= 20 ? 20 : skillLevel >= 16 ? 16 : 0} evolution={evolution} elapsed={state.elapsed} reduced={reduced} couple/>
             <g className="rowing-oar rowing-oar-left" style={{ transform: `rotate(${stroke - 12}deg)` }}><path d="M-22 3L-91 26" stroke="#5e544f" strokeWidth="4" strokeLinecap="round"/><path d="M-77 20L-105 30" stroke="#e8d4b3" strokeWidth="11" strokeLinecap="round"/></g>
             <g className="rowing-oar rowing-oar-right" style={{ transform: `rotate(${-stroke + 12}deg)` }}><path d="M22 3L91 26" stroke="#5e544f" strokeWidth="4" strokeLinecap="round"/><path d="M77 20L105 30" stroke="#e8d4b3" strokeWidth="11" strokeLinecap="round"/></g>
             <g transform={`rotate(${-angle})`}>
               {[-1, 1].map(side => <path key={side} className="rowing-couple-heart" transform={`translate(${side * 18} ${side * 8}) scale(1.3)`} d="M0 11C-4 7 -16 0 -13 -8C-10 -16 -2 -12 0 -7C2 -12 10 -16 13 -8C16 0 4 7 0 11Z"/>)}
+              {splashed && <path d="M-14 -31l-5 -12 11 4 7 -13 5 13 13 -6 -4 14" fill="#ffe0a3" stroke="#953c57" strokeWidth="3"/>}
+              {since < 1.4 && <g opacity={Math.min(1, (1.4 - since) * 2)}>
+                {Array.from({ length: 10 }, (_, i) => {
+                  const phase = reduced ? .5 : since / 1.4
+                  const x = (i % 2 ? 1 : -1) * (12 + phase * (50 + i * 6))
+                  const y = -18 - (40 + i * 5) * Math.sin(phase * Math.PI) + 48 * phase
+                  return splashed
+                    ? <ellipse key={i} cx={x} cy={y} rx="4" ry="8" fill="#b2ecff" stroke="#447d9c" transform={`rotate(${x / 2} ${x} ${y})`}/>
+                    : <path key={i} d="M0-11Q1-1 8 0Q1 1 0 11Q-1 1-8 0Q-1-1 0-11" transform={`translate(${x} ${y})`} fill="#fff7cf" stroke="#8d77a7"/>
+                })}
+              </g>}
             </g>
           </svg>
+          {action && <button className="rowing-couple-target" aria-label={action === 'splash' ? '让月云了向这对情侣泼水' : '让宇都木士郎消除这对情侣被泼水的记忆'}
+            onClick={() => {
+              if (saves.paused.current || treePaused.current || document.hidden) return
+              targetCouple(game.current, boat.id)
+              repaint(n => n + 1)
+            }}/>}
         </div>
       })}
     </div>
@@ -335,6 +351,12 @@ export function RowingGame({ onExit }: GameScreenProps) {
             <path d="M22 3L91 26" stroke={skillLevel>=24?'#aa8fc9':'#5e544f'} strokeWidth={skillLevel>=24?6:4} strokeLinecap="round"/><path className={skillLevel>=26?'rowing-light-oars':undefined} d="M77 20L105 30" stroke={skillLevel>=26?'#cda6ff':skillLevel>=24?'#bba2d7':'#e8d4b3'} strokeWidth={skillLevel>=26?16:11} strokeLinecap="round"/>
           </g>
         </svg>
+        {retaliation && encounter && encounter.age < 1.2 && <svg className="rowing-hull" aria-hidden="true" viewBox="-110 -125 220 250">
+          <g transform={`rotate(${-theta})`} opacity={1 - encounter.age / 1.2}>
+            {[-84, -62, -39, -13, 20, 45, 71, 89].map(x => <ellipse key={x} cx={x} cy={reduced ? -70 : -40 - Math.sin(encounter.age * Math.PI) * (115 - Math.abs(x) * .7)}
+              rx="5" ry="10" fill="#c4efff" stroke="#457791"/>)}
+          </g>
+        </svg>}
         {!onShore && seats.map(({ who, depth }) => <button key={who} className={`rowing-person rowing-person-${who}`} style={{ zIndex: Math.round(depth + 60) }}
           data-action={who === 'shiro' ? state.shiroAction : state.ryoAction}
           aria-label={who === 'shiro' ? '让宇都木士郎划桨' : '让月云了划桨'} {...inputs(who)}>
@@ -351,13 +373,12 @@ export function RowingGame({ onExit }: GameScreenProps) {
       <span>{dialogue.speaker}</span><p>{dialogue.text}</p>
     </div> : null}
     {!dialogue && response ? <div ref={responseElement} className={`${plainCouple ? 'rowing-couple-aside' : 'rowing-dialogue'} rowing-response ${calendarLine ? 'rowing-calendar-response' : encounter ? 'rowing-collision-response' : dailyLine ? 'rowing-daily-response' : chiefLine ? 'rowing-chief-response' : moodLine ? 'rowing-mood-response' : 'rowing-couple-response'}`} role="status" aria-label={plainCouple ? responseSpeaker : undefined} data-chat={calendarChat ? calendarChat.birthday ? 'birthday' : 'holiday' : dailyChat?.kind ?? (moodLine ? state.ryoMood.speech : coupleChat?.kind)} data-speaker={responseWho} data-boat={speakingCouple?.id} data-below={responsePosition.below}
-      style={{ left: responsePosition.left, top: responsePosition.top, transform: 'none', width: responseWidth, '--row-tail-x': `${responsePosition.tailX}px` } as CSSProperties}>
+      key={plainCouple ? String(speakingCouple?.id) + complaining : 'dialogue'} style={{ opacity: aside?.opacity, left: responsePosition.left, top: responsePosition.top, transform: 'none', width: responseWidth, '--row-tail-x': `${responsePosition.tailX}px` } as CSSProperties}>
       {!plainCouple && <span>{responseSpeaker}</span>}<p>{response}</p>
     </div> : null}
     {state.calendar.celebration && <BirthdayMoment celebration={state.calendar.celebration} reduced={reduced}/>}
-    {state.progression.presentation?.phase === 'reveal' && !progressionBlocked(state) && <LevelUpMoment moment={state.progression.presentation} reduced={reduced} origin={{ x: size.width / 2, y: size.height * .3 }} target={treeTarget}/>}
-    <button ref={treeEntry} className="rowing-tree-entry" onClick={() => showTree(true)} aria-label="打开技能树" aria-haspopup="dialog"
-      data-absorbing={state.progression.presentation?.phase === 'reveal' && !progressionBlocked(state) && state.progression.presentation.age >= FLY_UNTIL}>
+    {state.progression.presentation?.phase === 'reveal' && !progressionBlocked(state) && <LevelUpMoment moment={state.progression.presentation} reduced={reduced}/>}
+    <button className="rowing-tree-entry" onClick={() => showTree(true)} aria-label="打开技能树" aria-haspopup="dialog">
       <SkillTreeIcon/><span>技能树</span>
     </button>
     </div>

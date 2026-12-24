@@ -3,12 +3,12 @@ import assert from 'node:assert/strict'
 import { createRowing, row, tickRowing, ryoForwardChance } from '../src/games/rowing/model.ts'
 import { createSkillRuntime, recordForwardStroke, strokeTechnique } from '../src/games/rowing/progression/skills.ts'
 import { createEvolution, forwardTechnique, pairTechnique, tickEvolution, movementProfile, speedLimit, realmAltitude, craftScale } from '../src/games/rowing/progression/evolution.ts'
-import { SKILLS, skillTitle, upgradeAt } from '../src/games/rowing/progression/catalog.ts'
-import { createProgression, unlockDueSkills, tickProgression, LEVEL_UP_SECONDS } from '../src/games/rowing/progression/state.ts'
+import { SKILLS, skillTitle, practiceAt } from '../src/games/rowing/progression/catalog.ts'
+import { createProgression, advancePractice, tickProgression, LEVEL_UP_SECONDS } from '../src/games/rowing/progression/state.ts'
 import { captureSave, copySave, validateSave, SAVE_VERSION } from '../src/games/rowing/saves/format.ts'
 import { hullContact } from '../src/games/rowing/couples.ts'
 const motion=()=>({x:195,y:370,speed:25,spin:1.3,heading:0})
-const at=level=>{const s=createRowing(()=>.99);s.progression=createProgression(level);s.minutes=upgradeAt(Math.max(1,level))+30;s.eveningSeen=true;s.effort=true;s.couples=[];s.trafficNextAt=1e12;s.coupleChatNextAt=1e12;return s}
+const at=level=>{const s=createRowing(()=>.99);s.progression=createProgression(level);s.minutes=2*1440+9*60;s.eveningSeen=true;s.effort=true;s.couples=[];s.trafficNextAt=1e12;s.coupleChatNextAt=1e12;return s}
 const step=(s,seconds)=>{for(let i=0;i<Math.round(seconds*10);i++)tickRowing(s,.1,()=>.99)}
 const save=s=>captureSave({runId:'evolution',startedAt:'2026-10-26T00:00:00Z'},s,480,'2026-10-26T01:00:00Z')
 
@@ -71,13 +71,13 @@ test('weeks 21–26 add controlled turning, binary propulsion and three distinct
 })
 
 test('all 26 upgrades present in order including week 24, never duplicate or create unprovided dialogue',()=>{
-  const p=createProgression();unlockDueSkills(p,upgradeAt(26));const seen=[]
+  const p=createProgression();advancePractice(p,practiceAt(26),0);const seen=[]
   for(let i=0;i<26;i++){
     tickProgression(p,.1,false);assert.equal(p.presentation.week,i+1);assert.equal(p.presentation.phase,'reveal');seen.push(p.presentation.week)
     for(let j=0;j<Math.ceil(LEVEL_UP_SECONDS*10)+1;j++)tickProgression(p,.1,false)
   }
   assert.equal(new Set(seen).size,26);assert.equal(skillTitle(SKILLS[23]),'船体进化');assert.equal(SKILLS[23].name,null)
-  unlockDueSkills(p,upgradeAt(60));assert.equal(p.level,26);assert.deepEqual(p.pending,[])
+  advancePractice(p,10000,0);assert.equal(p.level,26);assert.deepEqual(p.pending,[])
 })
 
 test('all stages retain action probabilities, improve paired travel, and keep bounded state after months',()=>{
@@ -90,7 +90,7 @@ test('all stages retain action probabilities, improve paired travel, and keep bo
   }
   assert.ok(distances.at(-1)>distances[0]*2,JSON.stringify(distances))
   for(const draw of [.1,.4,.52,.9]){
-    const actions=[1,5,10,15,20,26].map(level=>{const s=at(level);s.minutes=upgradeAt(26)+23*60;return row(s,'ryo',()=>draw)})
+    const actions=[1,5,10,15,20,26].map(level=>{const s=at(level);s.minutes=2*1440+23*60;return row(s,'ryo',()=>draw)})
     assert.ok(actions.every(a=>a===actions[0]),actions.join(','))
   }
   const s=at(26);for(let i=0;i<12000;i++){if(i%6===0)row(s,'shiro',()=>.1);if(i%7===0)row(s,'ryo',()=>.1);tickRowing(s,.1,()=>.99);if(i%500===0)validateSave(save(s))}
@@ -98,11 +98,18 @@ test('all stages retain action probabilities, improve paired travel, and keep bo
 })
 
 test('version 1 four-week saves migrate losslessly, version 2 preserves every evolution resource',()=>{
-  const s=at(4),old=save(s);old.version=1;delete old.state.skills.evolution
-  const migrated=validateSave(old);assert.equal(migrated.version,SAVE_VERSION);assert.equal(migrated.state.minutes,s.minutes);assert.deepEqual(migrated.state.skills.evolution,createEvolution());assert.equal(old.version,1)
+  const s=at(4),old=save(s);old.version=1;old.state.minutes=4*7*1440+8*60+31;delete old.state.progression.practiceSeconds;delete old.state.skills.evolution
+  const migrated=validateSave(old);assert.equal(migrated.version,SAVE_VERSION);assert.equal(migrated.state.minutes,old.state.minutes);assert.deepEqual(migrated.state.skills.evolution,createEvolution());assert.equal(old.version,1)
   for(const level of [8,15,16,20,24,25,26]){
     const advanced=at(level);const e=advanced.skills.evolution;e.charge=74;e.airUntil=9;e.meteorUntil=7;e.tailStarsUntil=6;e.binaryUntil=5;e.realmMix=level>=20?2:level>=16?1:0;e.altitude=realmAltitude(e.realmMix)+12;e.form=Math.max(0,level-23)
-    const restored=copySave(save(advanced)).state;assert.deepEqual(restored.skills.evolution,e);tickRowing(restored,.1,()=>.99);validateSave(save(restored))
+    const v2=save(advanced);v2.version=2;v2.state.minutes=level*7*1440+8*60+31
+    delete v2.state.progression.practiceSeconds
+    const restored=copySave(validateSave(v2)).state
+    assert.equal(restored.progression.level,level)
+    assert.equal(restored.progression.practiceSeconds,practiceAt(level))
+    assert.equal(restored.minutes,v2.state.minutes)
+    assert.deepEqual(restored.skills.evolution,e)
+    tickRowing(restored,.1,()=>.99);validateSave(save(restored))
   }
   const invalid=save(at(26));invalid.version=1;delete invalid.state.skills.evolution;assert.throws(()=>validateSave(invalid))
 })

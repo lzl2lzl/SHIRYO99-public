@@ -26,6 +26,10 @@ export function useRowingSaves(options: Options) {
   const paused=useRef(!options.preview), started=useRef(options.preview)
   const [busy,setBusy]=useState(false), working=useRef(false)
   const [message,setMessage]=useState(''), [error,setError]=useState('')
+  const [autoError,setAutoError]=useState('')
+  const [saving,setSaving]=useState(false)
+  const retryAt=useRef(0)
+  const pendingWrites=useRef(0)
   const [prompt,setPrompt]=useState<SavePrompt>(null)
   const [target,setTarget]=useState<SlotId>('slot-1')
   const enabled=useRef(false), mounted=useRef(true)
@@ -40,18 +44,39 @@ export function useRowingSaves(options: Options) {
   const writes=async(updates:SaveWrite[])=>{
     await store.current.write(updates)
     const auto=updates.find(w=>w.slot==='auto');if(auto)autoRevision.current=auto.expectedRevision+1
-    updateSlots(await store.current.list())
+    // A completed transaction is authoritative, even if a later read would fail.
+    updateSlots(slotsRef.current.map(row=>{
+      const write=updates.find(item=>item.slot===row.slot)
+      return write ? {slot:row.slot,revision:write.expectedRevision+1,data:write.data} : row
+    }))
   }
-  const fail=(cause:unknown)=>{enabled.current=false;if(mounted.current)setError(messageFor(cause))}
+  const fail=(cause:unknown,stop=false)=>{
+    enabled.current=!stop
+    retryAt.current=stop ? 0 : opt.current.snapshot().state.activeSeconds+3
+    if(mounted.current)setAutoError(messageFor(cause))
+  }
   const autosave=()=>{
     if(options.preview||!started.current||!enabled.current)return Promise.resolve(false)
     let data:SaveFile
     try{data=capture()}catch(cause){fail(cause);return Promise.resolve(false)}
-    lastSave.current=data.state.activeSeconds;lastKey.current=checkpointKey(data.state)
+    lastSave.current=data.state.activeSeconds
+    lastKey.current=checkpointKey(data.state)
+    pendingWrites.current++
+    if(mounted.current)setSaving(true)
     return serialize(async()=>{
-      if(!enabled.current)return false
-      try{await writes([{slot:'auto',expectedRevision:autoRevision.current,data}]);return true}
-      catch(cause){fail(cause);return false}
+      try {
+        if(!enabled.current || identity.current.runId!==data.runId)return false
+        await writes([{slot:'auto',expectedRevision:autoRevision.current,data}])
+        retryAt.current=0
+        if(mounted.current)setAutoError('')
+        return true
+      } catch(cause) {
+        fail(cause,cause instanceof SaveConflict)
+        return false
+      } finally {
+        pendingWrites.current--
+        if(!pendingWrites.current && mounted.current)setSaving(false)
+      }
     })
   }
   const autosaveRef=useRef(autosave);autosaveRef.current=autosave
@@ -59,8 +84,8 @@ export function useRowingSaves(options: Options) {
     mounted.current=true
     if(options.preview)return()=>{mounted.current=false}
     let live=true
-    store.current.list().then(rows=>{if(!live)return;updateSlots(rows);autoRevision.current=rows[0].revision;enabled.current=!rows[0].damaged;setScreen('entry')})
-      .catch(cause=>{if(!live)return;fail(cause);setScreen('entry')})
+    store.current.list().then(rows=>{if(!live)return;updateSlots(rows);autoRevision.current=rows[0].revision;enabled.current=!rows[0].damaged;if(rows[0].damaged)setAutoError('自动存档无法读取，请选择备份。');setScreen('entry')})
+      .catch(cause=>{if(!live)return;fail(cause,true);setScreen('entry')})
     const leave=()=>{if(document.hidden)void autosaveRef.current()}
     const pagehide=()=>{void autosaveRef.current()}
     document.addEventListener('visibilitychange',leave);window.addEventListener('pagehide',pagehide)
@@ -69,7 +94,7 @@ export function useRowingSaves(options: Options) {
   const run=async(job:()=>Promise<void>)=>{
     if(working.current)return
     working.current=true;setBusy(true);setMessage('')
-    try{await serialize(job)}catch(cause){setError(messageFor(cause));if(cause instanceof SaveConflict)enabled.current=false}
+    try{await serialize(job)}catch(cause){setError(messageFor(cause));}
     finally{working.current=false;if(mounted.current)setBusy(false)}
   }
   const apply=(save:SaveFile)=>{
@@ -78,8 +103,17 @@ export function useRowingSaves(options: Options) {
     setPrompt(null);setScreen(null)
   }
   const chooseBackup=()=>setTarget(slotsRef.current.find(s=>s.slot!=='auto'&&!s.data&&!s.damaged)?.slot ?? 'slot-1')
-  const refresh=()=>run(async()=>{updateSlots(await store.current.list());setMessage('已重新读取存档。')})
-  const open=()=>{setScreen('menu');setPrompt(null);setMessage('');void autosaveRef.current();void refresh()}
+  const refresh=()=>run(async()=>{
+    const rows=await store.current.list()
+    updateSlots(rows)
+    if(!started.current){
+      autoRevision.current=rows[0].revision
+      enabled.current=!rows[0].damaged
+      setAutoError(rows[0].damaged?'自动存档无法读取，请选择备份。':'')
+    }
+    setError('')
+  })
+  const open=()=>{setScreen('menu');setPrompt(null);setMessage('');setError('');void autosaveRef.current()}
   const persist=()=>{try{void navigator.storage?.persist?.().catch(()=>false)}catch{/* Optional; a denial never blocks saving. */}}
   const save=(slot:SlotId)=>{
     if(!started.current||options.preview)return
@@ -89,7 +123,7 @@ export function useRowingSaves(options: Options) {
   }
   const commitSave=(slot:SlotId)=>run(async()=>{
     const data=capture(),selected=slotsRef.current.find(s=>s.slot===slot)!
-    await writes([{slot,expectedRevision:selected.revision,data}]);persist();setPrompt(null);setError(enabled.current?'':'自动保存已停止，请重新读档后继续。');setMessage('已保存。')
+    await writes([{slot,expectedRevision:selected.revision,data}]);persist();setPrompt(null);setError('');setMessage('已保存。')
   })
   const load=(slot:SlotId)=>{
     if(!slotsRef.current.find(s=>s.slot===slot)?.data)return
@@ -101,7 +135,7 @@ export function useRowingSaves(options: Options) {
     if(!selected?.data)throw new Error('这个存档目前无法读取，请重新选择。')
     // An explicit load accepts the current automatic revision; passive refresh never does.
     autoRevision.current=rows[0].revision;updateSlots(rows);enabled.current=!rows[0].damaged
-    setError(rows[0].damaged?'自动存档损坏，当前可手动保存或导出备份。':'');apply(selected.data)
+    retryAt.current=0;setError('');setAutoError(rows[0].damaged?'自动存档无法读取，请另存备份。':'');apply(selected.data)
   })
   const startNew=()=>{
     if(started.current||slotsRef.current.some(s=>s.slot==='auto'&&(s.data||s.damaged))){chooseBackup();setPrompt({kind:'new'});return}
@@ -110,12 +144,14 @@ export function useRowingSaves(options: Options) {
   const commitNew=()=>run(async()=>{
     const data=freshRun(),old=started.current?capture():slotsRef.current[0].data
     const auto=slotsRef.current[0],backup=slotsRef.current.find(s=>s.slot===target)!
+    retryAt.current=0
     if(old){
       await writes([{slot:target,expectedRevision:backup.revision,data:old},{slot:'auto',expectedRevision:autoRevision.current,data}])
       enabled.current=true;setError('')
     }else if(enabled.current){await writes([{slot:'auto',expectedRevision:auto.revision,data}])}
     else if(auto.damaged){throw new Error('自动存档无法读取。请先导入备份或另存，避免覆盖旧记录。')}
-    // A new visitor can still play if storage is unavailable; the error remains visible.
+    else {enabled.current=true;retryAt.current=3}
+    if(enabled.current && !retryAt.current)setAutoError('')
     apply(data)
   })
   const exportData=(slot?:SlotId)=>{
@@ -148,13 +184,15 @@ export function useRowingSaves(options: Options) {
     if(await autosaveRef.current()){started.current=false;opt.current.onExit()}
     else setPrompt({kind:'exit'})
   }
-  return { panel,paused,slots,busy,message,error,prompt,target,setTarget,started:started.current,preview:options.preview,
+  return { panel,paused,slots,busy,message,error,autoError,saving,retrying:retryAt.current>0,prompt,target,setTarget,started:started.current,preview:options.preview,
     open,save,load,startNew,exportData,importFile,confirm,cancel:()=>setPrompt(null),refresh,exit,
     close:()=>{setPrompt(null);setScreen(null)},
     frame:()=>{
       if(options.preview||paused.current||!started.current||!enabled.current||working.current)return
       const s=opt.current.snapshot().state,key=checkpointKey(s)
-      if(s.activeSeconds-lastSave.current>=10||key!==lastKey.current)void autosaveRef.current()
+      if(pendingWrites.current)return
+      const due=retryAt.current ? s.activeSeconds>=retryAt.current : s.activeSeconds-lastSave.current>=10 || key!==lastKey.current
+      if(due)void autosaveRef.current()
     },
   }
 }

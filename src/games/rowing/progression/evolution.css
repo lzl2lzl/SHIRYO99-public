@@ -8,6 +8,4 @@
 .rowing-flight-shadow { position: absolute; pointer-events: none; width: 130px; height: 180px; border-radius: 50%; background: #223149; transform: translate(-50%,-50%) rotate(var(--row-angle)); }
 .rowing-screen[data-realm="galaxy"] .rowing-flight-shadow { background: #ac88d0; }
 .rowing-light-oars { filter: drop-shadow(0 0 4px #ceb0ff); }
-.rowing-evolution-burst { position: absolute; width: 100%; height: auto; fill: none; stroke: #d9c3ef; stroke-width: 2; }
-.rowing-level-up[data-major="true"] .rowing-level-slash { background: linear-gradient(105deg,#e4dfea 0%,#e4dfea 40%,#b294d9 40%,#c3a7ea 100%); }
 @media(prefers-reduced-motion:reduce) { .rowing-light-oars { filter: none; } }

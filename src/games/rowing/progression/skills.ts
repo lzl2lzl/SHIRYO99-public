@@ -13,7 +13,7 @@ export interface SkillRuntime {
   evolution: EvolutionRuntime
 }
 export const createSkillRuntime = (): SkillRuntime => ({ waiting: null, lastPairAt: -Infinity, streak: 0, pairs: 0, dashUntil: 0, wakeTimer: 0, wake: [], evolution: createEvolution() })
-export const PAIR_WINDOW = .18
+export const PAIR_WINDOW = .3
 export const STREAK_WINDOW = 1.4
 
 /** Technique changes only a successful forward stroke, never Ryo's willingness draw. */

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { placeResponse, rowingBounds, overlaps, coupleTextBounds } from '../src/games/rowing/bubble-layout.ts'
+import { placeAside, placeResponse, rowingBounds, overlaps, coupleTextBounds } from '../src/games/rowing/bubble-layout.ts'
 
 test('a couple below the player keeps its dialogue below the player rather than borrowing their speech position', () => {
   const view = { width: 320, height: 844 }, scale = 180 / 220
@@ -23,5 +23,22 @@ test('ordinary couple text stays by its moving hull without covering the player'
     const rect = { ...bubble, right: bubble.left + 180, bottom: bubble.top + 44 }
     assert.equal(overlaps(rect, player), false)
     assert.ok(Math.max(source.top - rect.bottom, rect.top - source.bottom, 0) <= 14.01)
+  }
+})
+
+test('passing a boat keeps an aside on one end, fading near the edge without crossing the player', () => {
+  const view = { width: 320, height: 640 }
+  const player = { left: 55, right: 265, top: 222, bottom: 470 }
+  let below
+  for (let y = 360; y < 740; y++) {
+    const hull = coupleTextBounds({ x: 280, y }, .5, .82)
+    const pos = placeAside(view, hull, player, 196, 46, below)
+    below = pos.below
+    assert.equal(below, true)
+    if (pos.opacity) {
+      assert.ok(pos.top >= player.bottom && pos.top + 46 <= view.height - 72)
+      assert.ok(pos.left + 196 <= view.width - 10)
+    }
+    if (y > 600) assert.equal(pos.opacity, 0)
   }
 })

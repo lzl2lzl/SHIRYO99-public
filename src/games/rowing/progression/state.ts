@@ -1,22 +1,30 @@
-import { IMPLEMENTED_WEEK, SKILLS, UPGRADE_CLOCK, UPGRADE_DIALOGUE, WEEK_MINUTES, type UpgradeLine } from './catalog.ts'
+import { IMPLEMENTED_WEEK, MAX_PRACTICE_SECONDS, SKILLS, UPGRADE_DIALOGUE, practiceAt, type UpgradeLine } from './catalog.ts'
 
 import { LEVEL_UP_SECONDS } from './presentation.ts'
 export { LEVEL_UP_SECONDS } from './presentation.ts'
 export interface UpgradePresentation { week: number; phase: 'dialogue' | 'reveal'; line: number; age: number }
 export interface ProgressionState {
   level: number
+  practiceSeconds: number
   pending: number[]
   presentation: UpgradePresentation | null
 }
 export function createProgression(completedWeek = 0): ProgressionState {
-  return { level: Math.min(IMPLEMENTED_WEEK, Math.max(0, Math.floor(completedWeek))), pending: [], presentation: null }
+  const level = Math.min(IMPLEMENTED_WEEK, Math.max(0, Math.floor(completedWeek)))
+  return { level, practiceSeconds: practiceAt(level), pending: [], presentation: null }
 }
 
-/** Award once at the exact simulated minute; the ten-minute display clock is irrelevant. */
-export function unlockDueSkills(state: ProgressionState, minutes: number) {
-  if (!Number.isFinite(minutes)) return
-  const due = Math.min(IMPLEMENTED_WEEK, Math.max(0, Math.floor((minutes - UPGRADE_CLOCK + 1e-7) / WEEK_MINUTES)))
-  while (state.level < due) state.pending.push(++state.level)
+// Looking around between strokes counts as part of practice. An unattended boat merely drifts.
+const PRACTICE_GRACE_SECONDS = 12
+
+export function advancePractice(state: ProgressionState, dt: number, timeSinceInput: number) {
+  if (state.level >= IMPLEMENTED_WEEK) return
+  const active = Math.max(0, Math.min(dt, PRACTICE_GRACE_SECONDS - timeSinceInput + dt))
+  state.practiceSeconds = Math.min(MAX_PRACTICE_SECONDS, state.practiceSeconds + active)
+  while (state.level < IMPLEMENTED_WEEK && state.practiceSeconds + 1e-7 >= practiceAt(state.level + 1)) {
+    state.pending.push(++state.level)
+    state.practiceSeconds = Math.max(state.practiceSeconds, practiceAt(state.level))
+  }
 }
 
 export function upgradeDialogue(state: ProgressionState, lines = UPGRADE_DIALOGUE): UpgradeLine | undefined {

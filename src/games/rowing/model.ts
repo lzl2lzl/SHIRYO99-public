@@ -5,7 +5,7 @@ import { createRyoMood, openingRyoAction, tickRyoMood, type RyoMood } from './ry
 import { createCalendarDialogue, tickCalendarDialogue, type CalendarDialogue } from './calendar-dialogue.ts'
 import { COUPLE_COUNT, CONTACT_DISTANCE, createCouple, createCoupleMotion, moveCouple, departCouple, hullContact, coupleVisible, coupleTarget, riverCenter, type CoupleBoat } from './couples.ts'
 import { COUPLE_LINES, coupleLineSeconds, pickCoupleChat, type CoupleChat } from './couple-dialogue.ts'
-import { createProgression, unlockDueSkills, tickProgression, type ProgressionState } from './progression/state.ts'
+import { createProgression, advancePractice, tickProgression, type ProgressionState } from './progression/state.ts'
 import { createSkillRuntime, strokeTechnique, recordForwardStroke, breakCooperation, skillSpeedLimit, skillSpinDrag, tickSkillRuntime, type SkillRuntime } from './progression/skills.ts'
 import { forwardTechnique, movementProfile, tickEvolution, craftScale } from './progression/evolution.ts'
 export { COUPLE_COUNT, createCoupleMotion, moveCouple, coupleVisible, riverCenter } from './couples.ts'
@@ -108,24 +108,96 @@ export function createRowing(random: () => number = Math.random, withOpening = f
 
 export function complaintSeconds(encounter: Encounter) { return Math.max(2.6, Array.from(encounter.complaint).length * .15 + 1.2) }
 
+export function coupleAction(state: RowingState, boat: CoupleBoat) {
+  if (state.opening || state.progression.level < 10 || boat.chiefSurname || boat.chiefTalking
+    || boat.departureReason === 'closing' || state.chiefVisit?.boatId === boat.id) return null
+  const x = boat.x - state.cameraX, y = boat.y - state.cameraY
+  if (x < 0 || x > 390 || y < 0 || y > 700) return null
+  if (boat.splashedAt !== undefined) {
+    return state.progression.level >= 17 && state.elapsed - boat.splashedAt >= .6 ? 'forget' : null
+  }
+  return boat.forgottenAt === undefined || state.elapsed - boat.forgottenAt >= 6 ? 'splash' : null
+}
+
+export function targetCouple(state: RowingState, id: number, random = Math.random) {
+  const boat = state.couples.find(b => b.id === id)
+  if (!boat) return
+  const kind = coupleAction(state, boat)
+  if (!kind) return
+  if (kind === 'splash') {
+    boat.splashedAt = state.elapsed
+    delete boat.forgottenAt
+    state.skills.evolution.tailUntil = state.elapsed + .65
+    state.ryoAction = 'strong'
+    state.ryoUntil = state.elapsed + .65
+  } else {
+    delete boat.splashedAt
+    boat.forgottenAt = state.elapsed
+    state.shiroAction = 'stroke'
+    state.shiroUntil = state.elapsed + .65
+  }
+  boat.nextChatAt = state.elapsed + 15
+  const choices = COUPLE_LINES[kind]
+  const lines = choices[Math.min(choices.length - 1, Math.floor(random() * choices.length))]
+  state.coupleChat = { boatId: id, kind, lines, line: 0, age: 0 }
+  state.coupleChatNextAt = state.elapsed + 12
+}
+
+function collisionLine(state: RowingState, boat: CoupleBoat, accidental: boolean, normal: string) {
+  if (boat.chiefSurname) return '啊！'
+  if (boat.splashedAt !== undefined) return '泼完水还撞人？！还你！'
+  if (boat.bumped && state.progression.level >= 10) return '怎么又是你们！'
+  if (state.progression.level >= 24) return '那台机器人也要划桨？！'
+  if (state.progression.level >= 20) return '快许愿！……是船啊。'
+  if (state.progression.level >= 16) return '云这么厚，你们也看不清吧？'
+  if (state.progression.level >= 10 && boat.stopped) return '刚拍的合照全糊了！'
+  return accidental ? COUPLE_LINES.distracted[0][0] : normal
+}
+
 function updateTraffic(state: RowingState, random: () => number) {
-  const hour = state.minutes / 60 % 24, target = coupleTarget(state.minutes)
+  const hour = state.minutes / 60 % 24
+  const late = state.progression.level >= 10
+  const target = late && (hour < 6 || hour >= 23.5) ? 0 : coupleTarget(state.minutes)
   const storyBoat = state.chiefVisit?.boatId
-  if (hour < 6 && !calendarAt(state.minutes).allDayRomance) {
+  if (hour < 6 && (late || !calendarAt(state.minutes).allDayRomance)) {
     state.couples = state.couples.filter(boat => boat.id === storyBoat)
     if (state.encounter?.boatId !== storyBoat) state.encounter = null
     state.coupleChat = null; return
   }
   if (state.elapsed < state.trafficNextAt) return
-  state.trafficNextAt = state.elapsed + 2
+  const cruising = late && target > 0 && hour < 23
+  state.trafficNextAt = state.elapsed + (cruising ? .65 : 2)
   const active = state.couples.filter(b => !b.departing).sort((a, b) => Math.abs(a.y - state.y) - Math.abs(b.y - state.y))
-  for (const boat of active.slice(target)) if (boat.id !== storyBoat) departCouple(boat, state, 'closing')
+  for (const boat of active.slice(cruising ? target + 2 : target)) if (boat.id !== storyBoat && (!cruising || state.elapsed - (boat.splashedAt ?? boat.forgottenAt ?? -100) >= 7)) departCouple(boat, state, 'closing')
   state.couples = state.couples.filter(b => b.id === storyBoat || (b.departing ? coupleVisible(b, state.cameraY, state.cameraX) : b.y >= state.cameraY - 260 && b.y <= state.cameraY + 1250 && b.x >= state.cameraX - 260 && b.x <= state.cameraX + 650))
+  if (cruising) {
+    const nearby = state.couples.filter(b => !b.departing && b.x >= state.cameraX && b.x <= state.cameraX + 390
+      && b.y >= state.cameraY && b.y <= state.cameraY + 700)
+    const desired = target <= 3 ? 2 : target >= 9 ? 4 : 3
+    if (nearby.length < desired && state.couples.length < target + 3) {
+      // Approach from outside the view, in the direction the player is travelling.
+      const forward = -Math.cos(state.heading) * state.speed + 6
+      const bottom = Math.abs(forward) > 15 ? forward > 0 : state.nextCoupleId % 2 === 0
+      const y = state.cameraY + (bottom ? 835 : -135)
+      const boat = createCouple(state.nextCoupleId, y, random, state.progression.practiceSeconds, state.cameraX)
+      boat.motion!.direction = bottom ? -1 : 1
+      boat.motion!.speed = Math.max(boat.motion!.speed, 29)
+      boat.heading = bottom ? 0 : Math.PI
+      for (const side of [1, -1]) {
+        boat.x = state.cameraX + 195 + side * boat.motion!.lane
+        if (!state.couples.every(other => hullContact(other, boat).distance > 135)) continue
+        boat.motion!.lane *= side
+        state.nextCoupleId++
+        state.couples.push(boat)
+        return
+      }
+    }
+  }
   if (state.couples.length < target) {
     const preferTop = state.nextCoupleId % 2 === 0
     for (const fromTop of [preferTop, !preferTop]) {
       const y = state.cameraY + (fromTop ? -180 : 880)
-      const boat = createCouple(state.nextCoupleId, y, random, state.minutes, state.cameraX)
+      const boat = createCouple(state.nextCoupleId, y, random, state.progression.practiceSeconds, state.cameraX)
       boat.motion!.direction = fromTop ? 1 : -1; boat.heading = fromTop ? Math.PI : 0
       if (!state.couples.every(b => hullContact(b, boat).distance > 140)) continue
       state.nextCoupleId++
@@ -138,6 +210,8 @@ function updateTraffic(state: RowingState, random: () => number) {
 function tickCoupleChat(state: RowingState, dt: number, random: () => number) {
   const busy = state.progression.presentation || state.calendar.chat || state.dialogue !== null || state.encounter || state.daily.chat || state.ryoMood.speech || (state.chiefVisit && !state.chiefVisit.done)
   const chat = state.coupleChat, boat = state.couples.find(b => b.id === chat?.boatId)
+  if (busy && !state.progression.presentation && (chat?.kind === 'splash' || chat?.kind === 'forget')
+    && boat && coupleVisible(boat, state.cameraY, state.cameraX)) return
   if (chat && (busy || !boat || !coupleVisible(boat, state.cameraY, state.cameraX))) {
     state.coupleChat = null; state.coupleChatNextAt = state.elapsed + 5
   } else if (chat) {
@@ -293,7 +367,7 @@ export function tickRowing(state: RowingState, dt: number, random: () => number 
   }
   const previousMinutes = state.minutes
   state.minutes += dt * MINUTES_PER_SECOND
-  unlockDueSkills(state.progression, state.minutes)
+  advancePractice(state.progression, dt, state.elapsed - Math.max(state.lastShiro, state.lastRyo))
   if (!state.eveningSeen && state.minutes >= EVENING_MINUTE) {
     state.eveningSeen = true; state.dialogue = 0; state.dialogueAge = 0; state.laughUntil = 0; state.encounter = null
   }
@@ -313,7 +387,7 @@ export function tickRowing(state: RowingState, dt: number, random: () => number 
   state.distance += Math.abs(travel)
   // The river is unbounded longitudinally; a following camera replaces the old invisible end wall.
   const center = riverCenter(state.y)
-  const limit = riverHalfWidth(state.minutes) - 74
+  const limit = riverHalfWidth(state.progression.practiceSeconds) - 74
   state.x += (Math.max(center - limit - state.x, 0) - Math.max(state.x - center - limit, 0)) * dt * 2
   state.cameraY += (state.y - 370 - state.cameraY) * (1 - Math.exp(-3 * dt))
   const horizontalTarget = state.x - 195 - Math.max(-55, Math.min(55, state.x - 195))
@@ -332,6 +406,19 @@ export function tickRowing(state: RowingState, dt: number, random: () => number 
     const talking = state.chiefVisit?.boatId === boat.id && !state.chiefVisit.done
     boat.chiefTalking = talking
     let hold: { x: number; y: number } | undefined
+    const actionAt = boat.splashedAt ?? boat.forgottenAt
+    const reacting = actionAt !== undefined && state.elapsed - actionAt < 7
+    if (!talking && state.progression.level >= 10) {
+      // Limit relative speed so passing boats remain reachable under propulsion.
+      const dx = state.cameraX - previousCameraX, dy = state.cameraY - previousCameraY
+      const pace = reacting ? 1 : Math.max(0, 1 - 55 * dt / Math.max(.001, Math.hypot(dx, dy)))
+      boat.x += dx * pace
+      boat.y += dy * pace
+      if (reacting) hold = {
+        x: state.cameraX + Math.max(52, Math.min(338, boat.x - state.cameraX)),
+        y: state.cameraY + Math.max(120, Math.min(560, boat.y - state.cameraY)),
+      }
+    }
     if (talking) {
       const visit = state.chiefVisit!
       visit.holdX ??= Math.max(60, Math.min(330, boat.x - previousCameraX))
@@ -339,7 +426,7 @@ export function tickRowing(state: RowingState, dt: number, random: () => number 
       boat.x += state.cameraX - previousCameraX; boat.y += state.cameraY - previousCameraY
       hold = { x: state.cameraX + visit.holdX, y: state.cameraY + visit.holdY }
     }
-    moveCouple(boat, { ...movingPlayer, spin: state.spin }, state.elapsed, dt, state.couples, state.minutes, state.cameraX, hold)
+    moveCouple(boat, { ...movingPlayer, spin: state.spin }, state.elapsed, dt, state.couples, state.progression.practiceSeconds, state.cameraX, hold)
     // Later evenings redraw once per visible boat per night, never every frame.
     const night = Math.floor(state.minutes / 1440)
     if (night > 0 && chiefHours(state.minutes) && coupleVisible(boat, state.cameraY, state.cameraX)) {
@@ -349,7 +436,7 @@ export function tickRowing(state: RowingState, dt: number, random: () => number 
       boat.chiefNight = night
       if (!boat.chiefChecked) {
         boat.chiefChecked = true
-        if (random() < .1) boat.chiefSurname = CHIEF_SURNAMES[Math.max(0, Math.min(CHIEF_SURNAMES.length - 1, Math.floor(random() * CHIEF_SURNAMES.length)))]
+        if (boat.splashedAt === undefined && boat.forgottenAt === undefined && random() < .1) boat.chiefSurname = CHIEF_SURNAMES[Math.max(0, Math.min(CHIEF_SURNAMES.length - 1, Math.floor(random() * CHIEF_SURNAMES.length)))]
       }
     }
     const hit = hullContact(movingPlayer, boat)
@@ -364,7 +451,20 @@ export function tickRowing(state: RowingState, dt: number, random: () => number 
       departCouple(boat, state, 'collision')
       if (canStartBoatSpeech(state) && state.collisionCooldown === 0) {
         const pick = (choices: string[]) => choices[Math.min(choices.length - 1, Math.max(0, Math.floor(random() * choices.length)))]
-        state.encounter = { boatId: boat.id, complaint: boat.chiefSurname ? '啊！' : accidental ? COUPLE_LINES.distracted[0][0] : pick(COMPLAINTS), apology: boat.chiefSurname ? APOLOGIES[2] : pick(APOLOGIES), age: 0 }
+        state.encounter = { boatId: boat.id, complaint: collisionLine(state, boat, accidental, boat.chiefSurname || accidental ? '' : pick(COMPLAINTS)), apology: boat.chiefSurname ? APOLOGIES[2] : pick(APOLOGIES), age: 0 }
+        if (!boat.chiefSurname && state.progression.level >= 10) {
+          if (boat.splashedAt !== undefined) {
+            // They splash back. The extra spray reaches the player's boat.
+            state.speed *= .75
+            state.ryoAction = 'miss'
+            state.ryoUntil = state.elapsed + .8
+          } else if (state.progression.level >= 20) {
+            state.skills.evolution.starUntil = state.elapsed + 2.2
+          } else if (state.progression.level >= 16) {
+            state.skills.evolution.airUntil = state.elapsed + 1.4
+          }
+        }
+        boat.bumped = true
         state.collisionCooldown = 9; state.collisions++; state.laughUntil = 0
         state.spin = Math.max(-2.5, Math.min(2.5, state.spin + nx * .22))
       }

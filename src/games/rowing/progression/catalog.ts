@@ -11,19 +11,23 @@ export interface SkillDefinition {
 
 /** Planned content is not announced until its mechanics and visuals are implemented. */
 export const IMPLEMENTED_WEEK = 26
-export const WEEK_MINUTES = 7 * 1440
-export const UPGRADE_CLOCK = 8 * 60 + 31
-export const upgradeAt = (week: number) => week * WEEK_MINUTES + UPGRADE_CLOCK
+// Cumulative seconds with recent paddle input, from the first stroke to the final form.
+export const PRACTICE_MILESTONES = [
+  60, 95, 130, 165, 203, 241, 279, 317, 358, 399, 440, 481, 523,
+  565, 607, 649, 692, 735, 778, 821, 864, 907, 950, 985, 1020, 1055,
+] as const
+export const practiceAt = (level: number) => PRACTICE_MILESTONES[level - 1] ?? 0
+export const MAX_PRACTICE_SECONDS = PRACTICE_MILESTONES[PRACTICE_MILESTONES.length - 1]
 
 const PLANNED_SKILLS: readonly SkillDefinition[] = [
   { week: 1, name: '大概是一个可靠的人', owner: 'shiro', realm: 'river', milestone: false,
-    ability: { summary: '士郎每桨更有力、转向更稳，停手后更容易止转。', usage: '点击士郎正常划桨时生效；两人停手后，船的旋转也会更快平缓下来。' } },
+    ability: { summary: '士郎总算把船摆正了一点。', usage: '士郎这一桨划得远了些。松开手，船也能早些停下打转。' } },
   { week: 2, name: '勉强划一下', owner: 'ryo', realm: 'river', milestone: false,
-    ability: { summary: '月云了正常划动时，推进更有力、方向更准确。', usage: '月云了愿意正常划桨时自动生效，合作的概率保持原样；反划不获得这项加成。' } },
+    ability: { summary: '了也划了一下。就一下。', usage: '了肯往前划的时候，船走得更直，也更远。反着划的时候就另说了。' } },
   { week: 3, name: '谁要和你配合啊？', owner: 'pair', realm: 'river', milestone: false,
-    ability: { summary: '两人同时正常划动，能稳住转动并短暂冲刺。', usage: '同时点击两个人，两边都正常划动才算合拍。冲刺沿当前船头前进，并留下两道水痕。' } },
+    ability: { summary: '刚才那两桨，居然齐了。', usage: '同时按住两个人，或紧接着点另一个。两桨都往前，船就会稳住，往前窜一截。' } },
   { week: 4, name: '好想回家！', owner: 'boat', realm: 'river', milestone: true,
-    ability: { summary: '连续合拍会叠加速度，船头也会轻轻抬起。', usage: '接连保持双人合拍，最多积攒四层加速。失去配合或停顿过久会中断连击，随后可以重新积攒。' } },
+    ability: { summary: '船头都翘起来了。', usage: '两人接连划齐，船会一桨比一桨快，直到第四回。中间乱了拍子，就得重新找节奏。' } },
   { week: 5, name: '好想上班！', owner: 'shiro', realm: 'river', milestone: false },
   { week: 6, name: '尾巴很可爱哦', owner: 'ryo', realm: 'river', milestone: false },
   { week: 7, name: '文明驾驶', owner: 'pair', realm: 'river', milestone: false },
@@ -50,28 +54,28 @@ const PLANNED_SKILLS: readonly SkillDefinition[] = [
 ]
 
 const LATER_ABILITIES: Record<number, { summary: string; usage: string }> = {
-  5: { summary: '士郎划桨时，能更快压住正在发生的旋转。', usage: '船已经转起来时点击士郎，正常划动会额外纠正转速，仍需配合另一侧调整方向。' },
-  6: { summary: '月云了正常划动时，尾巴也会帮忙稳住转向。', usage: '正常划桨附带尾巴辅助，减少偏转；拒绝和反划不会获得辅助。' },
-  7: { summary: '高速失稳时合拍，可以减速并稳住船身。', usage: '速度较高且正在偏转或靠近其他船时，双人合拍优先刹车；这次不会同时加速。' },
-  8: { summary: '转圈积攒动力，下一次合拍可以弹射出去。', usage: '实际旋转才会蓄能，最多积攒一份。合拍冲刺会释放全部动力，沿当时船头前进；避险刹车会保留蓄能。' },
-  9: { summary: '士郎正常划动时，会更早避让前方的情侣船。', usage: '前方有近船时，一次划桨会轻微转向空处，太近时也会减速；不会自动替你持续划船。' },
-  10: { summary: '月云了偶尔会用尾巴拍水，突然向前推进。', usage: '只在正常划动中随机触发，尾巴拍水后至少间隔三秒才能再触发，不提高合作概率。' },
-  11: { summary: '连续合拍后，小船能沿浪尖轻快地滑行。', usage: '连续两次合拍进入短暂冲浪，阻力与转圈损耗降低；停顿过久仍会失去连击。' },
-  12: { summary: '船底展开水翼，提速后会轻轻离开水面。', usage: '水翼降低阻力、提高速度上限；速度足够时抬升，减速后重新落下，转弯半径也随之变化。' },
-  13: { summary: '士郎能够稳定离水后的小船姿态。', usage: '水翼或飞行抬升期间，点击士郎正常划动会额外减弱旋转，让落下前更容易稳住船身。' },
-  14: { summary: '月云了正常划动时，可以延长滞空。', usage: '已经离水时，正常划桨会补充一小段滞空时间；补充有上限，停止合作后仍会落下。' },
-  15: { summary: '连续几次合拍，两人就能连船一起飞起来。', usage: '连续三次合拍触发飞行，空中阻力更小，也能越过低处的船；落下后恢复同高度碰撞。' },
-  16: { summary: '小船进入云海，船桨从此可以划开云朵。', usage: '云海航行降低巡航阻力，提高速度上限。附近的情侣也来到云上，时间和相遇规则继续保留。' },
-  17: { summary: '士郎划出的星点，能帮小船稳住前进路线。', usage: '正常划桨与成功合拍会留下星光路线，短时间内更快消退旋转；路线沿当前船头，不指向终点。' },
-  18: { summary: '月云了的尾巴留下紫色星屑，推动小船前进。', usage: '每次正常划动附带少量推进，星屑沿真实航迹留下，反划与误划不产生这份助力。' },
-  19: { summary: '一次成功合拍，就能沿流星轨迹高速滑行。', usage: '合拍触发短暂流星加速，速度更高、阻力更低；需要避险时仍先执行刹车。' },
-  20: { summary: '从云海划入银河，以星光涟漪继续航行。', usage: '银河巡航再次降低阻力、提高速度上限。情侣船的爱心仍在，左右划动与碰撞规则继续生效。' },
-  21: { summary: '士郎能在银河的高速航行中更稳地转向。', usage: '正常划动的偏转更小，高速时还能额外纠正转速；单侧连续用力仍会绕圈。' },
-  22: { summary: '月云了拉住星流，帮助小船完成更大的转弯。', usage: '速度足够时，正常划动会沿正在转弯的方向拉动船头，再减弱剩余旋转；仍由玩家掌握朝向。' },
-  23: { summary: '灰紫双光交汇，合拍带来更强的共同推进。', usage: '成功合拍附带额外推进与短暂的双侧光流，转动进一步稳定；避险刹车时不会同时爆发。' },
-  24: { summary: '机械双臂展开，两支船桨变得更加有力。', usage: '船体展开机械臂与机械桨，正常划桨的推动增加；船体占用空间也随形态一起增长。' },
-  25: { summary: '推进器、护甲与驾驶舱展开，木船开始变形。', usage: '变形后每次正常划动获得更强推力，速度上限提高。人物和操控位置保留，不需要切换驾驶方式。' },
-  26: { summary: '巨大机器人以光桨划动银河，突破航行极限。', usage: '两人各控制一侧光桨，合拍可高速推进，转圈损耗进一步降低；配合不好仍会在银河里划出大圆。' },
+  5: { summary: '再转下去，上班要迟了。', usage: '打转的时候让士郎补一桨，船头就好扳回来了。' },
+  6: { summary: '尾巴也在帮忙。', usage: '了往前划时，尾巴会帮着掌舵。' },
+  7: { summary: '好险，差点又撞上了。', usage: '划得太快又在转弯，或前面有船时，两人一起下桨就能刹住。' },
+  8: { summary: '刚才那几圈没白转。', usage: '转圈攒下的劲，等两人划齐了就能一下子使出来。要是先刹了船，这股劲还能留着。' },
+  9: { summary: '士郎开始绕着情侣船走。', usage: '迎面来船时让士郎划，他会往空处让一让。离得太近，还会慢下来。' },
+  10: { summary: '点一下那对情侣。了的尾巴已经翘起来了。', usage: '了偶尔会用尾巴拍水加速。点情侣船试试，这回水全往他们那边去了。' },
+  11: { summary: '这回是浪推着船走的。', usage: '连着两回划齐，就能顺着浪滑一段，转弯也少费些劲。' },
+  12: { summary: '船底下，长出了翅膀。', usage: '划快些，水翼就会把船托出水面。慢下来，又会落回去。' },
+  13: { summary: '在天上也得掌舵。', usage: '离开水面以后，让士郎划一桨，落下去之前还能把船稳住。' },
+  14: { summary: '了好像还不想下去。', usage: '趁船还在空中，让了往前划，能多飞一小段。' },
+  15: { summary: '飞过去了。连人带船。', usage: '两人连着三回划齐，就能从别的船头顶飞过去。落地时记得看看下面。' },
+  16: { summary: '云上怎么也有情侣船？', usage: '桨伸进云里，划起来轻了不少。小心，云里的船一样撞得上。' },
+  17: { summary: '再点一下挨泼的那对。士郎有办法。', usage: '士郎划出的星光能稳住船头。再点一下冒火的情侣船，还能让他们忘了是谁泼的水。衣服就没办法了。' },
+  18: { summary: '尾巴上沾了星星。', usage: '了往前划时，尾巴会拖出一点紫色星光，再推船一把。' },
+  19: { summary: '这次搭上了流星。', usage: '两人划齐一回，就能顺着流星滑出去。前面要是有危险，还是先刹船。' },
+  20: { summary: '银河里也有情侣船。', usage: '到了银河，船还能划得更快。星星能穿过去，情侣船可不行。' },
+  21: { summary: '士郎已经习惯这个速度了。', usage: '船越快，士郎这一桨越能稳住船头。只让他一个人划，照样会绕圈。' },
+  22: { summary: '了拽着星光转了个弯。', usage: '划快了再让了往前划，他会顺着船头转过去，再把船稳住。' },
+  23: { summary: '两道光，拧到一起去了。', usage: '两人一起往前划，灰紫两道光就会汇在一起，推着船冲出去。刹船时看不到这一幕。' },
+  24: { summary: '船长出了两条胳膊。', usage: '机械臂接过了桨。每一下都更有力了，擦船而过时也得多留点空。' },
+  25: { summary: '连驾驶舱都有了。', usage: '护甲和推进器都展开了。还是一人一支桨，倒是划得更快了。' },
+  26: { summary: '都变成机器人了，还得划。', usage: '两个人一边一支光桨。划齐了能飞快地穿过银河，划不齐，就在银河里画个大圈。' },
 }
 export const SKILLS: readonly SkillDefinition[] = PLANNED_SKILLS.map(skill => ({ ...skill, ability: skill.ability ?? LATER_ABILITIES[skill.week] }))
 // Week 24 has no supplied title: use a neutral interface label, not an invented skill name.

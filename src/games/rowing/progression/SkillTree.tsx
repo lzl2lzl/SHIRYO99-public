@@ -1,32 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
-import { acquiredSkills, SKILL_OWNERS, skillTone, skillTitle, type SkillDefinition } from './catalog'
+import { acquiredSkills, skillTitle, SKILL_OWNERS, type SkillDefinition } from './catalog'
 import './skill-tree.css'
 
 export function SkillTreeIcon() {
   return <svg className="rowing-tree-icon" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M5 5V10Q5 14 12 14Q19 14 19 10V5M12 14V21" fill="none" stroke="currentColor" strokeWidth="1.4"/>
-    <circle cx="5" cy="5" r="3" fill="#d5d1d8" stroke="currentColor" strokeWidth=".7"/>
-    <circle cx="19" cy="5" r="3" fill="#a68bc6" stroke="currentColor" strokeWidth=".7"/>
-    <circle cx="12" cy="14" r="3" fill="currentColor"/>
+    <path d="M5 7V9Q5 13 12 13Q19 13 19 9V7M12 13V20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/>
+    <circle cx="5" cy="5" r="3" fill="#ccc9d2"/><circle cx="19" cy="5" r="3" fill="#ad8ad1"/><circle cx="12" cy="18" r="3" fill="currentColor"/>
   </svg>
 }
 
-function SkillNode({ skill, selected, onSelect }: { skill: SkillDefinition; selected: boolean; onSelect: () => void }) {
-  return <button className="rowing-tree-node" data-tone={skillTone(skill.owner)} data-week={skill.week} aria-pressed={selected} onClick={onSelect}>
-    <i className="rowing-tree-orb" aria-hidden="true"/><small>第 {skill.week} 周 · {SKILL_OWNERS[skill.owner]}</small><span>{skillTitle(skill)}</span>
-  </button>
-}
-
-/** The tree is a view of persisted progression, not another source of skill ownership. */
 export function SkillTree({ level, onClose }: { level: number; onClose: () => void }) {
   const skills = acquiredSkills(level), [selected, setSelected] = useState(skills.at(-1)?.week ?? 0)
-  const panel = useRef<HTMLDivElement>(null), active = skills.find(skill => skill.week === selected)
+  const active = skills.find(skill => skill.week === selected)
+  const rows: SkillDefinition[][] = []
+  for (const skill of skills) {
+    if (skill.owner === 'ryo') rows[rows.length - 1].push(skill)
+    else rows.push([skill])
+  }
+  const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     panel.current?.querySelector<HTMLButtonElement>('.rowing-tree-close')?.focus()
-    panel.current?.querySelector<HTMLElement>('.rowing-tree-node[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' })
+    panel.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'})
     return () => { document.querySelector<HTMLButtonElement>('.rowing-tree-entry')?.focus() }
   }, [])
-  const groups = Array.from({ length: Math.ceil(skills.length / 4) }, (_, i) => skills.filter(skill => Math.floor((skill.week - 1) / 4) === i))
   return <div className="rowing-tree-overlay">
     <div ref={panel} className="rowing-tree-panel" role="dialog" aria-modal="true" aria-labelledby="rowing-tree-title" onKeyDown={event => {
       if (event.key === 'Escape') { event.preventDefault(); onClose() }
@@ -37,24 +33,41 @@ export function SkillTree({ level, onClose }: { level: number; onClose: () => vo
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus() }
       }
     }}>
-      <header className="rowing-tree-heading"><div><h2 id="rowing-tree-title">技能树</h2><p>已获得 {skills.length} 项能力</p></div>
-        <button className="rowing-tree-close" onClick={onClose} aria-label="关闭技能树">×</button></header>
-      {!skills.length ? <div className="rowing-tree-empty"><SkillTreeIcon/><p>还没有获得新能力。</p><p>第一次升级在 2004/04/14 08:31。</p></div> : <>
-        <div className="rowing-tree-map" aria-label="已获得的技能">
-          {groups.map((group, i) => {
-            const personal = group.filter(s => s.owner === 'shiro' || s.owner === 'ryo'), shared = group.filter(s => s.owner === 'pair' || s.owner === 'boat')
-            return <div className="rowing-tree-group" key={i}>
-              {personal.length > 0 && <div className="rowing-tree-branches" data-paired={personal.length === 2} data-joined={shared.length > 0}>
-                {personal.map(skill => <SkillNode key={skill.week} skill={skill} selected={selected === skill.week} onSelect={() => setSelected(skill.week)}/>)}
-              </div>}
-              {shared.map(skill => <div className="rowing-tree-shared" key={skill.week}><SkillNode skill={skill} selected={selected === skill.week} onSelect={() => setSelected(skill.week)}/></div>)}
-            </div>
-          })}
-        </div>
-        <section className="rowing-tree-detail" data-tone={active ? skillTone(active.owner) : undefined} aria-live="polite" aria-atomic="true">
-          {active && <><h3>{skillTitle(active)}</h3><p>{active.ability?.summary}</p><p>{active.ability?.usage}</p></>}
-        </section>
-      </>}
+      <header className="rowing-tree-heading"><h2 id="rowing-tree-title">技能树</h2>
+        <button className="rowing-tree-close" onClick={onClose} aria-label="关闭技能树">×</button>
+      </header>
+      <div className="rowing-pages">
+        {rows.map(row => <div key={row[0].week} className="rowing-branch" data-split={row.length === 2}>
+          {row.map(skill => <button key={skill.week} className="rowing-tree-node" data-owner={skill.owner}
+            aria-pressed={selected === skill.week} onClick={() => setSelected(skill.week)}>
+            <i aria-hidden="true"/><small>{SKILL_OWNERS[skill.owner]}</small>
+            <span>{skillTitle(skill)}</span>
+          </button>)}
+        </div>)}
+        {!active && <div className="rowing-tree-empty">
+        <svg viewBox="0 0 320 108" aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <g stroke="#89a6ab" strokeWidth="1.6">
+            <path d="M14 76q8 4 18 0t22 0m-8 16h17m8-4h17m138 0q8-4 18 0t21 0m5-11h28M54 49h18m177 3h15"/>
+            <path d="M87 77q27 9 70 6t65-3M120 94q19-3 38 0t36-2"/>
+          </g>
+          <g stroke="#594861" strokeWidth="2">
+            <path fill="#dfb995" d="M84 53q65 14 147-3l-19 25q-51 11-105 1Z"/>
+            <path fill="#ffebcf" d="M84 53q69-12 147-3-62 23-147 3Z"/>
+            <path fill="#c6c4d2" d="M123 53q-9-27 13-29 21 0 17 31Z"/>
+            <path fill="#b296d3" d="M168 55q-5-27 13-26 21 0 14 23Z"/>
+            <path d="M134 36v3m9-3v3m34 2v2m9-3v2M144 49l-42 34m74-34 46 31"/>
+            <path strokeWidth="6" stroke="#72628a" d="M111 76l-14 11m116-13 13 9"/>
+          </g>
+          <path d="M208 21q-5-12 6-14m-1 21 10-4" stroke="#8564a0" strokeWidth="2"/>
+        </svg>
+
+          <p>先划几桨吧。划反了也能学会。</p>
+        </div>}
+      </div>
+      {active && <section className="rowing-tree-detail" key={active.week} aria-live="polite">
+        <h3>{skillTitle(active)}</h3>
+        <p>{active.ability?.usage}</p>
+      </section>}
     </div>
   </div>
 }

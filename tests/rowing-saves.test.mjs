@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { captureSave, parseSave, copySave, saveSummary, METERS_PER_WORLD_UNIT, MAX_SAVE_BYTES } from '../src/games/rowing/saves/format.ts'
 import { createRowing, tickRowing, row, START_MINUTE } from '../src/games/rowing/model.ts'
-import { upgradeAt } from '../src/games/rowing/progression/catalog.ts'
+import { practiceAt } from '../src/games/rowing/progression/catalog.ts'
 import { BIRTHDAY_LINES } from '../src/games/rowing/calendar-dialogue.ts'
 import { DAILY_LINES } from '../src/games/rowing/daily-dialogue.ts'
 import { LEVEL_UP_SECONDS } from '../src/games/rowing/progression/state.ts'
@@ -61,7 +61,7 @@ test('restoring ongoing school, birthday and chief dialogue keeps exact line and
 
 test('saved upgrade is neither awarded again nor skipped and first reverse stays one-time',()=>{
   const s=createRowing(()=>.99);s.eveningSeen=true;s.effort=true;s.couples=[];s.trafficNextAt=Infinity;s.coupleChatNextAt=Infinity
-  s.minutes=upgradeAt(1)-.02;tickRowing(s,.02,()=>.99)
+  s.progression.practiceSeconds=practiceAt(1)-.01;row(s,'ryo',()=>.99);tickRowing(s,.02,()=>.99)
   assert.equal(s.progression.presentation.week,1)
   const restored=copySave(snapshot(s)).state
   assert.equal(restored.progression.presentation.week,1);wait(restored,LEVEL_UP_SECONDS+.2)

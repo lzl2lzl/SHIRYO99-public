@@ -17,7 +17,7 @@ export class SaveStore {
       request.onupgradeneeded = () => request.result.createObjectStore('slots', { keyPath: 'slot' })
       request.onerror = () => reject(new Error('无法打开本地存档。请检查浏览器的存储设置。'))
       request.onblocked = () => { blocked=true; reject(new Error('存档正在被其他页面使用，请关闭旧页面后重试。')) }
-      request.onsuccess = () => { const db=request.result; if(blocked){db.close();return} db.onversionchange=()=>{db.close();this.opening=null}; resolve(db) }
+      request.onsuccess = () => { const db=request.result; if(blocked){db.close();return} db.onclose=()=>{this.opening=null}; db.onversionchange=()=>{db.close();this.opening=null}; resolve(db) }
     }).catch(error => { this.opening=null; throw error })
     return this.opening
   }

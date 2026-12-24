@@ -32,3 +32,22 @@
 .rowing-save-error { color: #94424e; }
 .rowing-save-exit { margin: 12px 0 0 -10px; }
 @media(max-width:360px) { .rowing-save-panel { padding: 18px; } .rowing-header-left { gap: 4px; } }
+.rowing-save-panel {
+  max-width: 408px;
+  color: #433952;
+  border-radius: 4px 10px 10px 4px;
+  background: #fffaf0;
+  border-left: 5px solid #89749e;
+  box-shadow: 0 3px #ddd3c5, 0 5px #fffcf4, 0 14px 32px #10203733;
+}
+.rowing-save-heading { border-bottom: 1px solid #ddd3c4; }
+.rowing-save-heading h2 { font: bold 23px/1.6 KaiTi, STKaiti, serif; }
+.rowing-save-time { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; margin-bottom: 10px; }
+.rowing-save-summary p:last-child, .rowing-save-note { color: #695f70; font-size: 13px; }
+.rowing-save-actions .rowing-save-primary { background: #675184; border-color: #675184; }
+.rowing-save-main-actions button { flex: 1; padding-inline: 8px; }
+.rowing-save-panel .rowing-save-expand { width: 100%; text-align: left; background: none; font-size: 14px; border: none; border-block: 1px solid #ddd3c4; min-height: 44px; padding: 0; }
+.rowing-save-expand span { float: right; }
+.rowing-save-slots { margin: 0; border-top: none; }
+.rowing-save-slot-heading span { color: #685976; }
+.rowing-save-slot-actions button, .rowing-save-tools button, .rowing-save-exit { color: #60477b !important; }
