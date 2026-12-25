@@ -1,11 +1,12 @@
-import { SHOT_SECONDS } from '../couple-shot.ts'
+import { ACHIEVEMENT, endingCue } from '../ending.ts'
+import { BINARY_SECONDS, shotDuration, shotLine } from '../couple-shot.ts'
 import { GRAPE_DURATION, grapeFrame, grapeVisiting } from '../night-grape.ts'
 import { createRowing, START_MINUTE, clockDisplayAt, type RowingState } from '../model.ts'
 import { IMPLEMENTED_WEEK, MAX_PRACTICE_SECONDS, UPGRADE_DIALOGUE, practiceAt } from '../progression/catalog.ts'
 import { createEvolution } from '../progression/evolution.ts'
 
 export const SAVE_FORMAT = 'SHIRYO99/i-hate-rowing'
-export const SAVE_VERSION = 3
+export const SAVE_VERSION = 4
 export const MAX_SAVE_BYTES = 1024 * 1024
 export const METERS_PER_WORLD_UNIT = .025 // A 200-unit hull is about five metres, regardless of screen size.
 export interface RunIdentity { runId: string; startedAt: string }
@@ -60,7 +61,8 @@ const stateRule = object({
   encounter: nullable(object({ boatId: integer(), complaint: text(), apology: text(), age: positive })),
   chiefVisit: nullable(object({ boatId: integer(), surname: text(20), line: integer(0,9), age: positive, masked: boolean, done: boolean, holdX: optional(n), holdY: optional(n) })),
   grapeTime: optional(number(0, GRAPE_DURATION)),
-  shot: optional(object({ boatId: integer(), who: rower, age: number(0, SHOT_SECONDS), dx: number(-1, 1), dy: number(-1, 1) })),
+  endingTime: optional(number(0, ACHIEVEMENT)),
+  shot: optional(object({ binary: optional(boolean), boatId: integer(), who: rower, age: number(0, BINARY_SECONDS), dx: number(-1, 1), dy: number(-1, 1) })),
   lastShotBy: optional(rower),
   firstChiefSeen: boolean, daily: object({ chat: nullable(dailyChat), pending: array(dailyChat, 32), lastFinished: n }),
   calendar: object({ chat: nullable(calendarChat), pending: nullable(calendarChat), celebration: nullable(object({ birthday: rower, age: positive })) }),
@@ -82,8 +84,28 @@ function migratePractice(level: number, minutes: number) {
   return practiceAt(level) + fraction * (practiceAt(level + 1) - practiceAt(level))
 }
 
+// v3 had two empty intervals between Fly Away! and 比翼双飞, and a separate
+// mechanical-arm announcement. Preserve the earned level and fractional progress.
+const oldSeconds = [0,60,95,130,165,203,241,279,317,358,399,440,481,523,565,607,649,692,735,778,821,864,907,950,985,1020,1055]
+function retime(level: number, seconds: number) {
+  if (!integer(0, IMPLEMENTED_WEEK)(level) || !number(oldSeconds[level], 1055)(seconds)
+    || (level < IMPLEMENTED_WEEK && seconds >= oldSeconds[level + 1])) throw new Error('旧存档中的练习进度不匹配。')
+  if (level === IMPLEMENTED_WEEK) return MAX_PRACTICE_SECONDS
+  const fraction = (seconds - oldSeconds[level]) / (oldSeconds[level + 1] - oldSeconds[level])
+  return practiceAt(level) + fraction * (practiceAt(level + 1) - practiceAt(level))
+}
+
 /** Validate imports and database reads before they can become live simulation state. */
 export function validateSave(value: unknown): SaveFile {
+  const legacy = value && typeof value === 'object' && 'version' in value && [1,2,3].includes(Number(value.version))
+  if (value && typeof value === 'object' && 'version' in value && value.version === 3) {
+    const old = value as { state?: { progression?: { level: number; practiceSeconds: number } } }
+    const progress = old.state?.progression
+    if (!progress) throw new Error('旧存档结构不完整，无法迁移。')
+    value = { ...old, version: SAVE_VERSION, state: { ...old.state, progression: {
+      ...progress, practiceSeconds: retime(progress.level, progress.practiceSeconds),
+    } } }
+  }
   // Version 1 only shipped four weeks. Add neutral runtime fields without rewriting its story or unlocks.
   if (value && typeof value === 'object' && 'version' in value && value.version === 1) {
     const old = value as { format?: unknown; state?: { progression?: { level?: unknown }; skills?: Record<string, unknown> } }
@@ -113,17 +135,24 @@ export function validateSave(value: unknown): SaveFile {
   for (const event of [s.encounter, s.chiefVisit, s.coupleChat, s.shot]) if (event && !ids.has(event.boatId)) throw new Error('存档中的说话船只不存在。')
   if (s.chiefVisit && s.chiefVisit.done !== (s.chiefVisit.line === 9)) throw new Error('存档中的课长对话进度不完整。')
   const p = s.progression
-  // Imported saves can still be in the middle of one of the two retired unlocks.
-  if (p.pending.some(w => w === 13 || w === 14)) p.pending = p.pending.filter(w => w !== 13 && w !== 14)
-  if (p.presentation?.week === 13 || p.presentation?.week === 14) p.presentation = null
+  const retired = (id: number) => id === 13 || id === 14 || id === 24
+  if (p.pending.some(retired)) p.pending = p.pending.filter(w => !retired(w))
+  if (p.presentation && retired(p.presentation.week)) p.presentation = null
   const show = p.presentation
-  if ((show?.phase === 'stars' && (show.week !== 20 || show.line !== 0))
+  if ((s.endingTime !== undefined && (p.level !== 26 || p.pending.length || show || s.shot || s.opening))
+    || (s.shot && (s.shot.age > shotDuration(s.shot) || (s.shot.binary && p.level < 23)))
+    || (show?.phase === 'stars' && (show.week !== 20 || show.line !== 0))
     || (s.shot && (p.level < (s.shot.who === 'shiro' ? 22 : 21) || s.shot.who !== s.lastShotBy))) {
     throw new Error('存档中的技能演出进度不完整。')
   }
   if ((p.practiceSeconds + 1e-7 < practiceAt(p.level) || (p.level < IMPLEMENTED_WEEK && p.practiceSeconds >= practiceAt(p.level + 1))) || p.pending.some((week,i) => week > p.level || (i > 0 && week <= p.pending[i-1]))
     || (show && (show.week > p.level || p.pending.includes(show.week)))
     || (show?.phase === 'dialogue' && !UPGRADE_DIALOGUE[show.week]?.[show.line])) throw new Error('存档中的技能进度与当前版本不匹配。')
+  if (legacy && p.level >= 23) {
+    // Players who reached the former endless mode still get both new scenes.
+    if (show?.week === 23 || show?.week === 26) p.presentation = null
+    p.pending = [...new Set([...p.pending, 23, ...(p.level === 26 ? [26] : [])])].sort((a,b) => a-b)
+  }
   return save
 }
 
@@ -158,6 +187,8 @@ export function checkpointKey(s: RowingState) {
   const action = s.coupleChat?.kind === 'splash' || s.coupleChat?.kind === 'forget' ? s.coupleChat : null
   return [action?.boatId, action?.kind, s.opening, s.dialogue, s.progression.level, s.progression.presentation?.week, s.progression.presentation?.phase, s.progression.presentation?.line,
     s.daily.chat?.kind, s.daily.chat?.line, s.calendar.chat?.key, s.calendar.chat?.line, s.calendar.celebration?.birthday,
+    s.endingTime === undefined ? '' : endingCue(s.endingTime).at,
+    s.shot?.binary && shotLine(s.shot).who, s.shot?.binary && shotLine(s.shot).text,
     s.shot?.boatId, s.shot?.who, grapeVisiting(s.grapeTime), grapeFrame(s.grapeTime)?.line?.at,
     s.chiefVisit?.boatId, s.chiefVisit?.line, s.chiefVisit?.done, s.ryoMood.phase, s.ryoMood.reverseSpoken].join('|')
 }

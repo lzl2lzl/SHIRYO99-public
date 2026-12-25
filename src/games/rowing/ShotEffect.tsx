@@ -16,8 +16,9 @@ export function ShotEffect({ shot, source, target, size, reduced }: {
     }}/>
   }
   const line = shotLine(shot)
+  if (line.who !== 'couple') return null
   const below = target.y < 190
-  const width = line.text === '啊！' ? 62 : 187
+  const width = shot.binary ? Math.min(264, size.width - 42) : line.text === '啊！' ? 62 : 187
   const left = Math.max(10, Math.min(size.width - width - 32, target.x - width / 2))
   const top = below ? target.y + 42 : Math.min(size.height - 78, target.y - 42)
   return <div className="rowing-dialogue rowing-response rowing-shot-response" role="status"

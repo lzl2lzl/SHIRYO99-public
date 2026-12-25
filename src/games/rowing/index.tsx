@@ -6,6 +6,8 @@ import { placeAside, placeResponse, rowingBounds, coupleTextBounds } from './bub
 import { StarMeeting } from './progression/StarMeeting'
 import { recoil, shotLine } from './couple-shot'
 import { ShotEffect } from './ShotEffect'
+import { ACHIEVEMENT } from './ending'
+import { Ending } from './FinalCrossing'
 import { NightGrape } from './NightGrape'
 import { BirthdayMoment } from './BirthdayMoment'
 import { CALENDAR_EPOCH } from './calendar'
@@ -134,7 +136,7 @@ export function RowingGame({ onExit }: GameScreenProps) {
     const loop = (now: number) => {
       const blocked = saves.paused.current || treePaused.current || document.hidden || Boolean(scene.current?.closest('[inert]'))
       if (blocked) held.current.clear()
-      if (!blocked && previous) {
+      if (!blocked && previous && game.current.endingTime !== ACHIEVEMENT) {
         tickRowing(game.current, (now - previous) / 1000)
         for (const who of new Set(held.current.values())) row(game.current, who)
         saves.frame()
@@ -148,7 +150,7 @@ export function RowingGame({ onExit }: GameScreenProps) {
     const keyDown = (event: globalThis.KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || saves.paused.current || treePaused.current || document.hidden || scene.current?.closest('[inert]')) return
       const who = event.code === 'KeyA' ? 'shiro' : event.code === 'KeyL' ? 'ryo' : null
-      if (!who || game.current.opening) return
+      if (!who || game.current.opening || game.current.endingTime !== undefined) return
       event.preventDefault(); held.current.set(`key:${event.code}`, who); row(game.current, who)
     }
     const keyUp = (event: globalThis.KeyboardEvent) => held.current.delete(`key:${event.code}`)
@@ -282,6 +284,18 @@ export function RowingGame({ onExit }: GameScreenProps) {
     const observer = new ResizeObserver(measure); observer.observe(element)
     return () => observer.disconnect()
   }, [response, responseWidth, plainCouple, speakingCouple?.id, Boolean(dialogue)])
+
+  if (state.endingTime !== undefined) return <main ref={scene} className="rowing-screen" data-ending="true" data-skill-level={skillLevel}>
+    <div className="rowing-playfield" inert={saves.panel !== null || treeOpen}>
+      <Ending time={state.endingTime} reduced={reduced} Portrait={Portrait} BoatHull={BoatHull}
+        replay={() => { state.endingTime = 0; saves.frame(); repaint(n => n + 1) }}
+        exit={() => void saves.exit()} tree={() => showTree(true)}/>
+      {!preview && <header className="rowing-header"><button className="rowing-save-button" onClick={saves.open}
+        aria-label="打开存档菜单">存档{saves.autoError ? ' !' : ''}</button></header>}
+    </div>
+    <SaveMenu saves={saves} state={state}/>
+    {treeOpen && <SkillTree level={skillLevel} onClose={() => showTree(false)}/>}
+  </main>
 
   return <main ref={scene} className="rowing-screen" data-period={period} data-effort={state.effort} data-hidden={hidden} data-opening={state.opening ?? 'done'}
     data-skill-level={state.progression.level} data-skill-pairs={state.skills.pairs} data-realm={evolution.realmMix > 1.2 ? 'galaxy' : evolution.realmMix > .15 ? 'clouds' : 'river'} data-altitude={evolution.altitude.toFixed(1)} data-form={evolution.form.toFixed(2)}

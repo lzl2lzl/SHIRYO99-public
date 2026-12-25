@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createRowing, row, tickRowing, ryoForwardChance } from '../src/games/rowing/model.ts'
 import { createSkillRuntime, recordForwardStroke, strokeTechnique } from '../src/games/rowing/progression/skills.ts'
 import { createEvolution, forwardTechnique, pairTechnique, tickEvolution, movementProfile, speedLimit, realmAltitude, craftScale } from '../src/games/rowing/progression/evolution.ts'
-import { SKILLS, skillAt, skillTitle, practiceAt, UPGRADE_DIALOGUE } from '../src/games/rowing/progression/catalog.ts'
+import { SKILLS, skillAt, practiceAt, UPGRADE_DIALOGUE } from '../src/games/rowing/progression/catalog.ts'
 import { createProgression, advancePractice, tickProgression, LEVEL_UP_SECONDS } from '../src/games/rowing/progression/state.ts'
 import { captureSave, copySave, validateSave, SAVE_VERSION } from '../src/games/rowing/saves/format.ts'
 import { hullContact } from '../src/games/rowing/couples.ts'
@@ -70,7 +70,7 @@ test('weeks 21–22 no longer steer; binary propulsion and the three mechanical 
   assert.ok(movementProfile(26,e,50).turnLoss<movementProfile(25,e,50).turnLoss)
 })
 
-test('24 retained skills present in order, including week 24, with only the scripted dialogue',()=>{
+test('23 retained entries present in order, omitting the unnamed week 24, with only the scripted dialogue',()=>{
   const p=createProgression();advancePractice(p,practiceAt(26),0);const seen=[]
   for(const {week} of SKILLS){
     tickProgression(p,.1,false);assert.equal(p.presentation.week,week)
@@ -86,7 +86,7 @@ test('24 retained skills present in order, including week 24, with only the scri
     assert.equal(p.presentation.phase,'reveal');seen.push(p.presentation.week)
     for(let j=0;j<Math.ceil(LEVEL_UP_SECONDS*10)+1;j++)tickProgression(p,.1,false)
   }
-  assert.equal(new Set(seen).size,24);assert.equal(skillTitle(skillAt(24)),'船体进化');assert.equal(skillAt(24).name,null)
+  assert.equal(new Set(seen).size,23);assert.equal(skillAt(24),undefined)
   advancePractice(p,10000,0);assert.equal(p.level,26);assert.deepEqual(p.pending,[])
 })
 

@@ -1,4 +1,4 @@
-export type SkillOwner = 'shiro' | 'ryo' | 'pair' | 'boat'
+export type SkillOwner = 'shiro' | 'ryo' | 'pair' | 'boat' | 'ending'
 export type TravelRealm = 'river' | 'clouds' | 'galaxy'
 export interface SkillDefinition {
   week: number
@@ -13,8 +13,8 @@ export interface SkillDefinition {
 export const IMPLEMENTED_WEEK = 26
 // Cumulative seconds with recent paddle input, from the first stroke to the final form.
 export const PRACTICE_MILESTONES = [
-  60, 95, 130, 165, 203, 241, 279, 317, 358, 399, 440, 481, 523,
-  565, 607, 649, 692, 735, 778, 821, 864, 907, 950, 985, 1020, 1055,
+  60, 95, 130, 165, 203, 241, 279, 317, 358, 399, 440, 481, 495,
+  509, 523, 565, 607, 649, 692, 735, 778, 821, 864, 885, 906, 948,
 ] as const
 export const practiceAt = (level: number) => PRACTICE_MILESTONES[level - 1] ?? 0
 export const MAX_PRACTICE_SECONDS = PRACTICE_MILESTONES[PRACTICE_MILESTONES.length - 1]
@@ -45,10 +45,8 @@ const PLANNED_SKILLS: readonly SkillDefinition[] = [
   { week: 21, name: '击溃吧！', owner: 'ryo', realm: 'galaxy', milestone: false },
   { week: 22, name: '不知道什么东西！', owner: 'shiro', realm: 'galaxy', milestone: false },
   { week: 23, name: 'Binary Idiot', owner: 'pair', realm: 'galaxy', milestone: false },
-  // Week 24 has a supplied transformation but no supplied skill title yet.
-  { week: 24, name: null, owner: 'boat', realm: 'galaxy', milestone: false },
   { week: 25, name: '变身！', owner: 'boat', realm: 'galaxy', milestone: false },
-  { week: 26, name: 'BREAK THE LIMITATION', owner: 'boat', realm: 'galaxy', milestone: true },
+  { week: 26, name: 'BREAK THE LIMITATION', owner: 'ending', realm: 'galaxy', milestone: true },
 ]
 
 const LATER_ABILITIES: Record<number, { usage: string }> = {
@@ -68,18 +66,16 @@ const LATER_ABILITIES: Record<number, { usage: string }> = {
   20: { usage: '到了银河，船还能划得更快。星星能穿过去，情侣船可不行。' },
   21: { usage: '轻点情侣船，月云了会朝它发射一颗子弹。长按还能泼水或消除记忆。' },
   22: { usage: '轻点情侣船，士郎和月云了轮流发射子弹。长按还能泼水或消除记忆。' },
-  23: { usage: '两人一起往前划，灰紫两道光就会汇在一起，推着船冲出去。刹船时看不到这一幕。' },
-  24: { usage: '机械臂接过了桨。每一下都更有力了，擦船而过时也得多留点空。' },
-  25: { usage: '护甲和推进器都展开了。还是一人一支桨，倒是划得更快了。' },
-  26: { usage: '两个人一边一支光桨。划齐了能飞快地穿过银河，划不齐，就在银河里画个大圈。' },
+  23: { usage: '击中情侣船后，听听他们说了什么。两人一起往前划，还能合力加速。' },
+  25: { usage: '机械臂接过了桨，护甲和推进器随之展开。' },
+  26: { usage: '到达永不完结的彼岸。' },
 }
 export const SKILLS: readonly SkillDefinition[] = PLANNED_SKILLS.map(skill => ({ ...skill, ability: skill.ability ?? LATER_ABILITIES[skill.week] }))
-// Save IDs and timing stay stable even though 13 and 14 no longer grant skills.
+// Keep the original IDs for imported saves. 24 now leads into the transformation without its own notice.
 export const skillAt = (week: number) => SKILLS.find(skill => skill.week === week)
-// Week 24 has no supplied title: use a neutral interface label, not an invented skill name.
 export const skillTitle = (skill: SkillDefinition) => skill.name ?? '船体进化'
 
-export const SKILL_OWNERS: Record<SkillOwner, string> = { shiro: '宇都木士郎', ryo: '月云了', pair: '共同能力', boat: '船体进化' }
+export const SKILL_OWNERS: Record<SkillOwner, string> = { shiro: '宇都木士郎', ryo: '月云了', pair: '共同能力', boat: '船体进化', ending: '结局成就' }
 export const skillTone = (owner: SkillOwner) => owner === 'shiro' ? 'silver' : owner === 'ryo' ? 'violet' : 'woven'
 /** Derive from the awarded level; never maintain a second unlock list in UI or storage. */
 export const acquiredSkills = (level: number) => SKILLS.filter(skill => skill.week <= level && skill.week <= IMPLEMENTED_WEEK && skill.ability)

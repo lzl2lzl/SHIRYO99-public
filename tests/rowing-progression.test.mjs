@@ -13,12 +13,12 @@ const scene = (level = 0) => {
 }
 const wait = (s, seconds) => { for (let i = 0; i < Math.round(seconds * 100); i++) tickRowing(s, .01, () => .99) }
 
-test('the 24 remaining skill entries unlock once and keep titles, including the unnamed week 24', () => {
-  assert.equal(SKILLS.length, 24); assert.equal(SKILLS.find(s=>s.week===24).name, null)
+test('the 23 named entries unlock once, with 24 folded into 25', () => {
+  assert.equal(SKILLS.length, 23); assert.equal(SKILLS.find(s=>s.week===24), undefined)
   assert.equal(SKILLS.at(-1).name, 'BREAK THE LIMITATION')
   assert.equal(IMPLEMENTED_WEEK, 26)
   const p = createProgression(); advancePractice(p, practiceAt(26), 0)
-  const weeks=Array.from({length:26},(_,i)=>i+1).filter(n=>n!==13 && n!==14)
+  const weeks=Array.from({length:26},(_,i)=>i+1).filter(n=>n!==13 && n!==14 && n!==24)
   assert.deepEqual(SKILLS.map(s=>s.week),weeks)
   assert.equal(p.level, 26); assert.deepEqual(p.pending, weeks)
   advancePractice(p, practiceAt(26), 0); advancePractice(p, practiceAt(1), 0)
@@ -121,7 +121,7 @@ test('week 4 consecutive pairs build bounded acceleration and bow lift; a miss b
   assert.ok(motion.speed <= 78); assert.equal(runtime.streak, 4); assert.ok(runtime.wake.length <= 24)
 })
 
-test('a casual run reaches every skill within twenty minutes, then remains playable', () => {
+test('a casual run reaches every skill within twenty minutes, then leaves the river for the ending', () => {
   const s = createRowing(() => .99, true)
   let firstAt = 0
   let finalAt = 0
@@ -137,10 +137,11 @@ test('a casual run reaches every skill within twenty minutes, then remains playa
   assert.equal(s.progression.presentation, null)
   assert.deepEqual(s.progression.pending, [])
   assert.ok(s.skills.evolution.realmMix > 1.99)
-  assert.ok(s.skills.evolution.form > 2.99)
+  assert.ok(s.skills.evolution.form >= 1.99)
+  assert.ok(s.endingTime > 0)
   const before = { y: s.y, minutes: s.minutes, distance: s.distance }
-  assert.equal(row(s, 'shiro'), 'stroke')
+  assert.equal(row(s, 'shiro'), null)
   wait(s, 1)
-  assert.ok(s.minutes > before.minutes && s.y !== before.y && s.distance > before.distance)
+  assert.deepEqual({ y: s.y, minutes: s.minutes, distance: s.distance }, before)
   assert.equal(s.progression.practiceSeconds, practiceAt(26))
 })

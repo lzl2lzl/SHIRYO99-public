@@ -1,4 +1,5 @@
-import { launchShot, SHOT_SECONDS, type CoupleShot } from './couple-shot.ts'
+import { ACHIEVEMENT } from './ending.ts'
+import { launchShot, shotDuration, type CoupleShot } from './couple-shot.ts'
 import { GRAPE_DURATION, grapeFrame, grapeVisiting, grapeWindow } from './night-grape.ts'
 import { createDailyDialogue, tickDailyDialogue, type DailyDialogue } from './daily-dialogue.ts'
 import { calendarAt, CALENDAR_EPOCH } from './calendar.ts'
@@ -85,6 +86,7 @@ export interface RowingState {
   chiefVisit: ChiefVisit | null
   firstChiefSeen: boolean
   grapeTime?: number
+  endingTime?: number
   shot?: CoupleShot
   lastShotBy?: Rower
   daily: DailyDialogue
@@ -114,7 +116,7 @@ export function createRowing(random: () => number = Math.random, withOpening = f
 export function complaintSeconds(encounter: Encounter) { return Math.max(2.6, Array.from(encounter.complaint).length * .15 + 1.2) }
 
 export function coupleAction(state: RowingState, boat: CoupleBoat, hold = false) {
-  if (state.opening || state.progression.level < 10 || boat.chiefSurname || boat.chiefTalking
+  if (state.endingTime !== undefined || state.opening || state.progression.level < 10 || boat.chiefSurname || boat.chiefTalking
     || boat.departureReason === 'closing' || state.chiefVisit?.boatId === boat.id) return null
   const x = boat.x - state.cameraX, y = boat.y - state.cameraY
   if (x < 0 || x > 390 || y < 0 || y > 700) return null
@@ -172,8 +174,10 @@ function updateTraffic(state: RowingState, random: () => number) {
   const late = state.progression.level >= 10
   const target = late && (hour < 6 || hour >= 23.5) ? 0 : coupleTarget(state.minutes)
   const storyBoat = state.chiefVisit?.boatId
+  // Do not despawn the speaker if midnight arrives mid-sentence.
+  const singingBoat = state.shot?.binary ? state.shot.boatId : undefined
   if (hour < 6 && (late || !calendarAt(state.minutes).allDayRomance)) {
-    state.couples = state.couples.filter(boat => boat.id === storyBoat)
+    state.couples = state.couples.filter(boat => boat.id === storyBoat || boat.id === singingBoat)
     if (state.encounter?.boatId !== storyBoat) state.encounter = null
     state.coupleChat = null; return
   }
@@ -182,7 +186,7 @@ function updateTraffic(state: RowingState, random: () => number) {
   state.trafficNextAt = state.elapsed + (cruising ? .65 : 2)
   const active = state.couples.filter(b => !b.departing).sort((a, b) => Math.abs(a.y - state.y) - Math.abs(b.y - state.y))
   for (const boat of active.slice(cruising ? target + 2 : target)) if (boat.id !== storyBoat && (!cruising || state.elapsed - (boat.splashedAt ?? boat.forgottenAt ?? -100) >= 7)) departCouple(boat, state, 'closing')
-  state.couples = state.couples.filter(b => b.id === storyBoat || (b.departing ? coupleVisible(b, state.cameraY, state.cameraX) : b.y >= state.cameraY - 260 && b.y <= state.cameraY + 1250 && b.x >= state.cameraX - 260 && b.x <= state.cameraX + 650))
+  state.couples = state.couples.filter(b => b.id === storyBoat || b.id === singingBoat || (b.departing ? coupleVisible(b, state.cameraY, state.cameraX) : b.y >= state.cameraY - 260 && b.y <= state.cameraY + 1250 && b.x >= state.cameraX - 260 && b.x <= state.cameraX + 650))
   if (cruising) {
     const nearby = state.couples.filter(b => !b.departing && b.x >= state.cameraX && b.x <= state.cameraX + 390
       && b.y >= state.cameraY && b.y <= state.cameraY + 700)
@@ -310,7 +314,7 @@ function canStartBoatSpeech(state: RowingState) {
 
 /** The first outing has a short cooperative start and a strike; later effort retains independent draws. */
 export function row(state: RowingState, who: Rower, random: () => number = Math.random): RowAction | null {
-  if (state.opening) return null
+  if (state.endingTime !== undefined || state.opening) return null
   const since = state.elapsed - (who === 'shiro' ? state.lastShiro : state.lastRyo)
   if (since < STROKE_COOLDOWN) return null
   state.taps++
@@ -357,6 +361,12 @@ export function row(state: RowingState, who: Rower, random: () => number = Math.
 export function tickRowing(state: RowingState, dt: number, random: () => number = Math.random) {
   if (!Number.isFinite(dt) || dt <= 0) return
   dt = Math.min(dt, .1)
+  if (state.endingTime !== undefined) {
+    const step = Math.min(dt, ACHIEVEMENT - state.endingTime)
+    state.endingTime += step
+    state.activeSeconds += step
+    return
+  }
   state.activeSeconds += dt
   if (state.opening) {
     state.openingAge += dt
@@ -417,7 +427,7 @@ export function tickRowing(state: RowingState, dt: number, random: () => number 
   updateTraffic(state, random)
   if (state.shot) {
     if (!state.calendar.chat && !state.calendar.celebration) state.shot.age += dt
-    if (state.shot.age >= SHOT_SECONDS || !state.couples.some(boat => boat.id === state.shot!.boatId)) delete state.shot
+    if (state.shot.age >= shotDuration(state.shot) || !state.couples.some(boat => boat.id === state.shot!.boatId)) delete state.shot
   }
   const presenting = Boolean(state.shot || state.progression.presentation) || grapeVisiting(state.grapeTime)
   tickCalendarDialogue(state.calendar, previousMinutes, state.minutes, dt,
@@ -436,7 +446,7 @@ export function tickRowing(state: RowingState, dt: number, random: () => number 
       const pace = reacting || targeted ? 1 : Math.max(0, 1 - 55 * dt / Math.max(.001, Math.hypot(dx, dy)))
       boat.x += dx * pace
       boat.y += dy * pace
-      if (reacting || (targeted && (boat.y - state.cameraY < 105 || boat.y - state.cameraY > 590))) hold = {
+      if (reacting || (targeted && state.shot?.binary) || (targeted && (boat.y - state.cameraY < 105 || boat.y - state.cameraY > 590))) hold = {
         x: state.cameraX + Math.max(52, Math.min(338, boat.x - state.cameraX)),
         y: state.cameraY + Math.max(120, Math.min(560, boat.y - state.cameraY)),
       }
@@ -491,7 +501,7 @@ export function tickRowing(state: RowingState, dt: number, random: () => number 
         state.spin = Math.max(-2.5, Math.min(2.5, state.spin + nx * .22))
       }
     }
-    if (talking) {
+    if (talking || (targeted && state.shot?.binary)) {
       // Edge guard also covers collision separation: finish talking before leaving the view.
       boat.x = Math.max(state.cameraX + 30, Math.min(state.cameraX + 360, boat.x))
       boat.y = Math.max(state.cameraY + 100, Math.min(state.cameraY + 600, boat.y))
@@ -551,6 +561,28 @@ export function tickRowing(state: RowingState, dt: number, random: () => number 
   const previousShow = state.progression.presentation
   tickProgression(state.progression, dt, progressionBlocked(state) || Boolean(state.shot && !previousShow))
   const unlocked = state.progression.presentation?.week
+  if (!previousShow && unlocked === 26) {
+    state.progression.presentation = null
+    state.endingTime = 0
+    return
+  }
+  // One scripted shot at unlock. Reuse an ordinary couple, or bring the pair into
+  // the scene for this encounter when there is no traffic. Later taps stay short.
+  if (!previousShow && unlocked === 23) {
+    let pair = state.couples.find(b => !b.departing && coupleAction(state, b) === 'shoot'
+      && b.y - state.cameraY > 100 && b.y - state.cameraY < 600)
+    if (!pair) {
+      // Keep the save format's vessel limit even in a fully populated imported river.
+      if (state.couples.length >= 32) {
+        const far = state.couples.findIndex(b => b.id !== state.chiefVisit?.boatId && !coupleVisible(b, state.cameraY, state.cameraX))
+        state.couples.splice(far >= 0 ? far : state.couples.findIndex(b => b.id !== state.chiefVisit?.boatId), 1)
+      }
+      pair = createCouple(state.nextCoupleId++, state.cameraY + 165, random, state.progression.practiceSeconds, state.cameraX)
+      pair.x = state.cameraX + (state.x > state.cameraX + 195 ? 100 : 290)
+      state.couples.push(pair)
+    }
+    launchShot(state, pair, state.lastShotBy === 'ryo' ? 'shiro' : 'ryo', true)
+  }
   // Demonstrate a newly learned shot once, only if an ordinary boat is already on screen.
   if (!previousShow && (unlocked === 21 || unlocked === 22)) {
     const target = state.couples.filter(b => coupleAction(state, b) === 'shoot' && !b.departing)
