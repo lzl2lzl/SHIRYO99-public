@@ -13,13 +13,13 @@ const scene = (level = 0) => {
 }
 const wait = (s, seconds) => { for (let i = 0; i < Math.round(seconds * 100); i++) tickRowing(s, .01, () => .99) }
 
-test('all 26 supplied skill entries unlock once and keep titles, including the unnamed week 24', () => {
-  assert.equal(SKILLS.length, 26); assert.equal(SKILLS[23].name, null)
-  assert.equal(SKILLS[25].name, 'BREAK THE LIMITATION')
-  for (const [i, skill] of SKILLS.entries()) assert.equal(skill.week, i + 1)
+test('the 24 remaining skill entries unlock once and keep titles, including the unnamed week 24', () => {
+  assert.equal(SKILLS.length, 24); assert.equal(SKILLS.find(s=>s.week===24).name, null)
+  assert.equal(SKILLS.at(-1).name, 'BREAK THE LIMITATION')
   assert.equal(IMPLEMENTED_WEEK, 26)
   const p = createProgression(); advancePractice(p, practiceAt(26), 0)
-  const weeks=Array.from({length:26},(_,i)=>i+1)
+  const weeks=Array.from({length:26},(_,i)=>i+1).filter(n=>n!==13 && n!==14)
+  assert.deepEqual(SKILLS.map(s=>s.week),weeks)
   assert.equal(p.level, 26); assert.deepEqual(p.pending, weeks)
   advancePractice(p, practiceAt(26), 0); advancePractice(p, practiceAt(1), 0)
   assert.deepEqual(p.pending, weeks)

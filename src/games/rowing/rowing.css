@@ -111,3 +111,19 @@ body:has(.rowing-screen) { padding: 0; background: #dbe7e6; }
 .rowing-couple[data-wet="true"] .rowing-couple-heart { fill: #fa7886; stroke: #873549; }
 .rowing-header { pointer-events: none; }
 .rowing-header button { pointer-events: auto; }
+
+.rowing-screen[data-realm="galaxy"] .rowing-margin-note { color: #fff5df; -webkit-text-stroke-color: #241d40; }
+.rowing-star-meeting {
+  position: absolute; inset: 0; overflow: hidden; z-index: 5; pointer-events: none;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+.rowing-star-meeting span { position: absolute; top: 0; left: 0; line-height: 1; }
+.rowing-couple-target[data-action="shoot"] { touch-action: none; -webkit-touch-callout: none; user-select: none; }
+.rowing-shot {
+  position: absolute; z-index: 5; width: 17px; height: 10px; border-radius: 8px;
+  background: #fffbe6; color: #deb3ff; pointer-events: none;
+  box-shadow: 0 0 6px 2px currentColor, -7px 0 4px currentColor, -16px 0 8px currentColor;
+}
+.rowing-shot[data-who="shiro"] { color: #88e4ff; }
+.rowing-shot-response { padding: 10px 8px; text-align: center; }
+.rowing-shot-response p { margin: 0; font-size: 15px; }

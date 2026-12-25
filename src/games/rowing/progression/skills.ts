@@ -20,7 +20,7 @@ export const STREAK_WINDOW = 1.4
 export function strokeTechnique(level: number, who: SkillRower, reverse: boolean) {
   const trained = !reverse && level >= (who === 'shiro' ? 1 : 2)
   const engine = reverse ? 1 : level >= 26 ? 1.95 : level >= 25 ? 1.6 : level >= 24 ? 1.35 : 1
-  return { thrust: (trained ? 1.12 : 1) * engine, turn: (trained ? .84 : 1) * (!reverse && level >= 21 && who === 'shiro' ? .65 : 1) }
+  return { thrust: (trained ? 1.12 : 1) * engine, turn: trained ? .84 : 1 }
 }
 
 export function breakCooperation(runtime: SkillRuntime) {

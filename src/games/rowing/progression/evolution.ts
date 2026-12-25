@@ -34,17 +34,13 @@ export function forwardTechnique(e: EvolutionRuntime, motion: Motion, level: num
         if (Math.hypot(nearest.dx, nearest.dy) < 170) motion.speed *= .85
       }
     }
-    if (level >= 13 && e.altitude - realmAltitude(e.realmMix) > 6) motion.spin *= .45
     if (level >= 17) { e.starUntil = elapsed + 2; motion.spin *= .85 }
-    if (level >= 21 && Math.abs(motion.speed) > 50) motion.spin *= .6
   } else {
     if (level >= 6) { motion.spin *= .65; e.tailUntil = elapsed + .55 }
     if (level >= 10 && tailDraw < .22 && elapsed - e.lastTail >= 3) {
       motion.speed += 24; e.lastTail = elapsed; e.tailUntil = elapsed + .9
     }
-    if (level >= 14 && e.altitude - realmAltitude(e.realmMix) > 6) e.airUntil = Math.min(elapsed + 5, Math.max(elapsed + .8, e.airUntil + .55))
     if (level >= 18) { e.tailStarsUntil = elapsed + 2.2; motion.speed += 4 }
-    if (level >= 22 && Math.abs(motion.speed) > 45) { motion.heading += Math.sign(motion.spin) * .16; motion.spin *= .5 }
   }
   motion.spin = Math.max(-2.5, Math.min(2.5, motion.spin))
   motion.speed = Math.min(speedLimit(level), motion.speed)
@@ -76,6 +72,6 @@ export function tickEvolution(e: EvolutionRuntime, level: number, elapsed: numbe
   e.realmMix += (targetRealm - e.realmMix) * (1 - Math.exp(-dt))
   e.form += (Math.min(3, targetForm) - e.form) * (1 - Math.exp(-dt * 1.5))
   const elevation = level >= 15 && elapsed < e.airUntil ? 62 : level >= 12 && (Math.abs(motion.speed) > 28 || elapsed < e.airUntil) ? 12 : 0
-  e.altitude += (realmAltitude(e.realmMix) + elevation - e.altitude) * (1 - Math.exp(-dt * (level >= 13 ? 3.5 : 2.5)))
+  e.altitude += (realmAltitude(e.realmMix) + elevation - e.altitude) * (1 - Math.exp(-dt * (level >= 15 ? 3.5 : 2.5)))
   motion.speed = Math.max(-22, Math.min(speedLimit(level), motion.speed))
 }

@@ -3,6 +3,9 @@ import type { GameDefinition, GameScreenProps } from '../../engine/types'
 import { coupleAction, targetCouple, chiefLines, clockDisplayAt, createRowing, EVENING_LINES, complaintSeconds, periodAt, row, tickRowing, progressionBlocked, type Rower } from './model'
 import { bankPath, bankX, riverDetails } from './scenery'
 import { placeAside, placeResponse, rowingBounds, coupleTextBounds } from './bubble-layout'
+import { StarMeeting } from './progression/StarMeeting'
+import { recoil, shotLine } from './couple-shot'
+import { ShotEffect } from './ShotEffect'
 import { NightGrape } from './NightGrape'
 import { BirthdayMoment } from './BirthdayMoment'
 import { CALENDAR_EPOCH } from './calendar'
@@ -225,7 +228,13 @@ export function RowingGame({ onExit }: GameScreenProps) {
   const coupleChat = state.coupleChat, coupleLine = coupleChat?.lines[coupleChat.line]
   const moodLine = state.ryoMood.speech ? RYO_MOOD_LINES[state.ryoMood.speech] : null
   const upgradeMoment = progressionBlocked(state) ? null : state.progression.presentation
-  const upgradeLine = upgradeMoment ? upgradeDialogue(state.progression) : undefined
+  const shot = !calendarLine && !state.calendar.celebration ? state.shot : undefined
+  const target = shot && state.couples.find(boat => boat.id === shot.boatId)
+  const offset = shot ? recoil(shot, reduced) : { x: 0, y: 0 }
+  const shooter = seats[shot?.who === 'ryo' ? 1 : 0]
+  const firing = shot && shotLine(shot)
+  const upgradeLine = firing ? (firing.who === 'couple' ? undefined : firing)
+    : upgradeMoment ? upgradeDialogue(state.progression) : undefined
   const complaining = Boolean(encounter && encounter.age < complaintSeconds(encounter))
   const couple = state.couples.find(boat => boat.id === (encounter?.boatId ?? (chiefLine ? visit?.boatId : coupleChat?.boatId)))
   const response = calendarLine?.text ?? (encounter ? complaining ? encounter.complaint : encounter.apology : dailyLine?.text ?? chiefLine?.text ?? moodLine ?? upgradeLine?.text ?? coupleLine ?? '')
@@ -257,6 +266,11 @@ export function RowingGame({ onExit }: GameScreenProps) {
     lastAside.current = aside && speakingCouple ? { id: speakingCouple.id, below: aside.below, complaint: complaining } : null
   })
   const responsePosition = aside ?? placeResponse(responseView, encounterAnchor, protectedBoat, responseWidth, responseHeight, speakerBounds)
+  if (target && firing && firing.who !== 'couple' && target.y < state.y) {
+    // Keep the line of fire visible, even on short phones.
+    responsePosition.below = true
+    responsePosition.top = Math.min(size.height - 78 - responseHeight, Math.max(...seats.map(s => s.y)) + 60)
+  }
   useLayoutEffect(() => {
     const element = responseElement.current
     if (!element) return
@@ -309,11 +323,12 @@ export function RowingGame({ onExit }: GameScreenProps) {
     <div className="rowing-boat-layer rowing-couples">
       {state.couples.map(boat => {
         const action = coupleAction(state, boat)
+        const hit = target === boat
         const splashed = boat.splashedAt !== undefined
         const since = state.elapsed - (boat.splashedAt ?? boat.forgottenAt ?? -100)
         const angle = boat.heading * 180 / Math.PI, stroke = reduced || boat.stopped ? 0 : Math.sin(boat.strokePhase ?? 0) * 24
         return <div key={boat.id} className="rowing-boat rowing-couple" data-wet={splashed} data-boat={boat.id} data-chief={boat.chiefSurname} data-style={boat.motion?.style} data-departing={boat.departing || false} data-stopped={boat.stopped || false}
-          style={{ left: `${(boat.x - state.cameraX) / 390 * 100}%`, top: `${(boat.y - state.cameraY) / 700 * 100}%`, transform: `translate(-50%, -50%) rotate(${angle}deg)` }}>
+          style={{ left: `${(boat.x - state.cameraX) / 390 * 100}%`, top: `${(boat.y - state.cameraY) / 700 * 100}%`, transform: `translate(-50%, -50%) translate(${hit ? offset.x : 0}px,${hit ? offset.y : 0}px) rotate(${angle}deg)` }}>
           <svg className="rowing-hull" aria-hidden="true" viewBox="-110 -125 220 250"><EvolutionHull level={skillLevel >= 20 ? 20 : skillLevel >= 16 ? 16 : 0} evolution={evolution} elapsed={state.elapsed} reduced={reduced} back couple/><BoatHull/><EvolutionHull level={skillLevel >= 20 ? 20 : skillLevel >= 16 ? 16 : 0} evolution={evolution} elapsed={state.elapsed} reduced={reduced} couple/>
             <g className="rowing-oar rowing-oar-left" style={{ transform: `rotate(${stroke - 12}deg)` }}><path d="M-22 3L-91 26" stroke="#5e544f" strokeWidth="4" strokeLinecap="round"/><path d="M-77 20L-105 30" stroke="#e8d4b3" strokeWidth="11" strokeLinecap="round"/></g>
             <g className="rowing-oar rowing-oar-right" style={{ transform: `rotate(${-stroke + 12}deg)` }}><path d="M22 3L91 26" stroke="#5e544f" strokeWidth="4" strokeLinecap="round"/><path d="M77 20L105 30" stroke="#e8d4b3" strokeWidth="11" strokeLinecap="round"/></g>
@@ -332,10 +347,20 @@ export function RowingGame({ onExit }: GameScreenProps) {
               </g>}
             </g>
           </svg>
-          {action && <button className="rowing-couple-target" aria-label={action === 'splash' ? '让月云了向这对情侣泼水' : '让宇都木士郎消除这对情侣被泼水的记忆'}
-            onClick={() => {
+          {action && <button className="rowing-couple-target" data-action={action}
+            aria-label={action === 'shoot' ? '轻点向情侣船发射子弹，长按泼水或消除记忆' : action === 'splash' ? '让月云了向这对情侣泼水' : '让宇都木士郎消除这对情侣被泼水的记忆'}
+            onPointerDown={event => {
+              if (event.button !== 0) return
+              event.currentTarget.dataset.start = String(event.timeStamp)
+              event.currentTarget.setPointerCapture(event.pointerId)
+            }}
+            onPointerCancel={event => { delete event.currentTarget.dataset.start }}
+            onContextMenu={event => event.preventDefault()}
+            onClick={event => {
               if (saves.paused.current || treePaused.current || document.hidden) return
-              targetCouple(game.current, boat.id)
+              const hold = action === 'shoot' && event.detail > 0 && event.timeStamp - Number(event.currentTarget.dataset.start) >= 480
+              delete event.currentTarget.dataset.start
+              targetCouple(game.current, boat.id, Math.random, hold)
               repaint(n => n + 1)
             }}/>}
         </div>
@@ -380,6 +405,10 @@ export function RowingGame({ onExit }: GameScreenProps) {
       key={plainCouple ? String(speakingCouple?.id) + complaining : 'dialogue'} style={{ opacity: aside?.opacity, left: responsePosition.left, top: responsePosition.top, transform: 'none', width: responseWidth, '--row-tail-x': `${responsePosition.tailX}px` } as CSSProperties}>
       {!plainCouple && <span>{responseSpeaker}</span>}<p>{response}</p>
     </div> : null}
+    {shot && target && <ShotEffect shot={shot} size={size} reduced={reduced}
+      source={{ x: shooter.x, y: shooter.y - 48 * boatScale }}
+      target={{ x: (target.x - state.cameraX) / 390 * size.width + offset.x, y: 50 + (target.y - state.cameraY) / 700 * (size.height - 50) + offset.y }}/>}
+    {upgradeMoment?.phase === 'stars' && <StarMeeting age={upgradeMoment.age} size={size} reduced={reduced}/>}
     {state.grapeTime !== undefined && <NightGrape time={state.grapeTime} size={size} seats={seats} reduced={reduced}/>}
     {state.calendar.celebration && <BirthdayMoment celebration={state.calendar.celebration} reduced={reduced}/>}
     {upgradeMoment && <LevelUpMoment moment={upgradeMoment} reduced={reduced}/>}

@@ -1,3 +1,4 @@
+import { SHOT_SECONDS } from '../couple-shot.ts'
 import { GRAPE_DURATION, grapeFrame, grapeVisiting } from '../night-grape.ts'
 import { createRowing, START_MINUTE, clockDisplayAt, type RowingState } from '../model.ts'
 import { IMPLEMENTED_WEEK, MAX_PRACTICE_SECONDS, UPGRADE_DIALOGUE, practiceAt } from '../progression/catalog.ts'
@@ -49,7 +50,7 @@ const stateRule = object({
   ryoMood: object({ strokes: integer(), phase: one('cooperating','strike','mischief'), nagCount: integer(), lastNag: n, lastReverse: n, revenge: boolean,
     reverseSpoken: boolean, pending: array(moodLine, 3), speech: nullable(moodLine), age: positive }),
   progression: object({ level: integer(0, IMPLEMENTED_WEEK), practiceSeconds: number(0, MAX_PRACTICE_SECONDS), pending: array(integer(1, IMPLEMENTED_WEEK), IMPLEMENTED_WEEK),
-    presentation: nullable(object({ week: integer(1, IMPLEMENTED_WEEK), phase: one('dialogue','reveal'), line: integer(0,40), age: positive })) }),
+    presentation: nullable(object({ week: integer(1, IMPLEMENTED_WEEK), phase: one('stars','dialogue','reveal'), line: integer(0,40), age: positive })) }),
   skills: object({ waiting: nullable(object({ who: rower, at: n })), lastPairAt: n, streak: integer(0,4), pairs: integer(), dashUntil: n, wakeTimer: positive,
     wake: array(object({ ...point, heading: n }), 24),
     evolution: object({ charge: number(0,100), altitude: number(0,180), airUntil: n, surfUntil: n, meteorUntil: n,
@@ -59,6 +60,8 @@ const stateRule = object({
   encounter: nullable(object({ boatId: integer(), complaint: text(), apology: text(), age: positive })),
   chiefVisit: nullable(object({ boatId: integer(), surname: text(20), line: integer(0,9), age: positive, masked: boolean, done: boolean, holdX: optional(n), holdY: optional(n) })),
   grapeTime: optional(number(0, GRAPE_DURATION)),
+  shot: optional(object({ boatId: integer(), who: rower, age: number(0, SHOT_SECONDS), dx: number(-1, 1), dy: number(-1, 1) })),
+  lastShotBy: optional(rower),
   firstChiefSeen: boolean, daily: object({ chat: nullable(dailyChat), pending: array(dailyChat, 32), lastFinished: n }),
   calendar: object({ chat: nullable(calendarChat), pending: nullable(calendarChat), celebration: nullable(object({ birthday: rower, age: positive })) }),
   collisionCooldown: positive, collisions: integer(), trafficNextAt: n,
@@ -107,9 +110,17 @@ export function validateSave(value: unknown): SaveFile {
     || (b.forgottenAt !== undefined && (b.forgottenAt > s.elapsed || s.progression.level < 17)))) throw new Error('情侣船的记忆记录不完整。')
   const ids = new Set(s.couples.map(b => b.id))
   if (ids.size !== s.couples.length || s.couples.some(b => b.id >= s.nextCoupleId)) throw new Error('存档中的船只记录不完整。')
-  for (const event of [s.encounter, s.chiefVisit, s.coupleChat]) if (event && !ids.has(event.boatId)) throw new Error('存档中的说话船只不存在。')
+  for (const event of [s.encounter, s.chiefVisit, s.coupleChat, s.shot]) if (event && !ids.has(event.boatId)) throw new Error('存档中的说话船只不存在。')
   if (s.chiefVisit && s.chiefVisit.done !== (s.chiefVisit.line === 9)) throw new Error('存档中的课长对话进度不完整。')
-  const p = s.progression, show = p.presentation
+  const p = s.progression
+  // Imported saves can still be in the middle of one of the two retired unlocks.
+  if (p.pending.some(w => w === 13 || w === 14)) p.pending = p.pending.filter(w => w !== 13 && w !== 14)
+  if (p.presentation?.week === 13 || p.presentation?.week === 14) p.presentation = null
+  const show = p.presentation
+  if ((show?.phase === 'stars' && (show.week !== 20 || show.line !== 0))
+    || (s.shot && (p.level < (s.shot.who === 'shiro' ? 22 : 21) || s.shot.who !== s.lastShotBy))) {
+    throw new Error('存档中的技能演出进度不完整。')
+  }
   if ((p.practiceSeconds + 1e-7 < practiceAt(p.level) || (p.level < IMPLEMENTED_WEEK && p.practiceSeconds >= practiceAt(p.level + 1))) || p.pending.some((week,i) => week > p.level || (i > 0 && week <= p.pending[i-1]))
     || (show && (show.week > p.level || p.pending.includes(show.week)))
     || (show?.phase === 'dialogue' && !UPGRADE_DIALOGUE[show.week]?.[show.line])) throw new Error('存档中的技能进度与当前版本不匹配。')
@@ -147,6 +158,6 @@ export function checkpointKey(s: RowingState) {
   const action = s.coupleChat?.kind === 'splash' || s.coupleChat?.kind === 'forget' ? s.coupleChat : null
   return [action?.boatId, action?.kind, s.opening, s.dialogue, s.progression.level, s.progression.presentation?.week, s.progression.presentation?.phase, s.progression.presentation?.line,
     s.daily.chat?.kind, s.daily.chat?.line, s.calendar.chat?.key, s.calendar.chat?.line, s.calendar.celebration?.birthday,
-    grapeVisiting(s.grapeTime), grapeFrame(s.grapeTime)?.line?.at,
+    s.shot?.boatId, s.shot?.who, grapeVisiting(s.grapeTime), grapeFrame(s.grapeTime)?.line?.at,
     s.chiefVisit?.boatId, s.chiefVisit?.line, s.chiefVisit?.done, s.ryoMood.phase, s.ryoMood.reverseSpoken].join('|')
 }

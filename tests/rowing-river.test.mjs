@@ -74,12 +74,13 @@ test('growth freezes with background time and restarting restores initial river 
 })
 
 test('simulated nearby traffic density stays stable as river width grows', () => {
-  const averages = [[0, 0], [7, 60], [21, 143]].map(([day, practice]) => {
+  // Model a loaded game at each width. Starting at level 0 would replay old dialogues and change the traffic RNG.
+  const averages = [[0, 0, 0], [7, 60, 1], [21, 143, 3]].map(([day, practice, level]) => {
     let total = 0, samples = 0
     for (const seed of [1, 7, 19]) {
       let value = seed
       const random = () => ((value = (value * 1664525 + 1013904223) >>> 0) / 4294967296)
-      const s = createRowing(random); s.minutes += day * 1440; s.progression.practiceSeconds = practice; s.eveningSeen = true
+      const s = createRowing(random); s.minutes += day * 1440; s.progression.level = level; s.progression.practiceSeconds = practice; s.eveningSeen = true
       for (let i = 0; i < 2400; i++) {
         tickRowing(s, .1, random)
         if (i > 600 && i % 10 === 0) {

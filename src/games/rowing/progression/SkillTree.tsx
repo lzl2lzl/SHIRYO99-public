@@ -14,7 +14,9 @@ export function SkillTree({ level, onClose }: { level: number; onClose: () => vo
   const active = skills.find(skill => skill.week === selected)
   const rows: SkillDefinition[][] = []
   for (const skill of skills) {
-    if (skill.owner === 'ryo') rows[rows.length - 1].push(skill)
+    const row = rows.at(-1)
+    if (row?.length === 1 && ((row[0].owner === 'shiro' && skill.owner === 'ryo')
+      || (row[0].owner === 'ryo' && skill.owner === 'shiro'))) row.push(skill)
     else rows.push([skill])
   }
   const panel = useRef<HTMLDivElement>(null)

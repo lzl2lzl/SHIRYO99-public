@@ -1,12 +1,12 @@
-import { SKILLS } from './catalog'
+import { skillAt } from './catalog'
 import type { UpgradePresentation } from './state'
 import { noteFrame } from './presentation'
 
 export function LevelUpMoment({ moment, reduced }: { moment: UpgradePresentation; reduced: boolean }) {
-  const skill = SKILLS[moment.week - 1]
-  if (!skill.name) return null
+  const skill = skillAt(moment.week)
+  if (!skill?.name) return null
   // A scripted unlock writes its title once, holds it while the characters talk, then fades.
-  const frame = noteFrame(moment.age, reduced, moment.phase === 'dialogue', moment.line > 0)
+  const frame = noteFrame(moment.age, reduced, moment.phase !== 'reveal', moment.line > 0 || (moment.week === 20 && moment.phase === 'dialogue'))
   return <div className="rowing-margin-note" role="status" data-owner={skill.owner}
     style={{ opacity: frame.opacity, transform: `translateY(${frame.rise}px)` }}>
     {skill.name}

@@ -1,3 +1,4 @@
+import { launchShot, SHOT_SECONDS, type CoupleShot } from './couple-shot.ts'
 import { GRAPE_DURATION, grapeFrame, grapeVisiting, grapeWindow } from './night-grape.ts'
 import { createDailyDialogue, tickDailyDialogue, type DailyDialogue } from './daily-dialogue.ts'
 import { calendarAt, CALENDAR_EPOCH } from './calendar.ts'
@@ -84,6 +85,8 @@ export interface RowingState {
   chiefVisit: ChiefVisit | null
   firstChiefSeen: boolean
   grapeTime?: number
+  shot?: CoupleShot
+  lastShotBy?: Rower
   daily: DailyDialogue
   calendar: CalendarDialogue
   collisionCooldown: number
@@ -110,22 +113,30 @@ export function createRowing(random: () => number = Math.random, withOpening = f
 
 export function complaintSeconds(encounter: Encounter) { return Math.max(2.6, Array.from(encounter.complaint).length * .15 + 1.2) }
 
-export function coupleAction(state: RowingState, boat: CoupleBoat) {
+export function coupleAction(state: RowingState, boat: CoupleBoat, hold = false) {
   if (state.opening || state.progression.level < 10 || boat.chiefSurname || boat.chiefTalking
     || boat.departureReason === 'closing' || state.chiefVisit?.boatId === boat.id) return null
   const x = boat.x - state.cameraX, y = boat.y - state.cameraY
   if (x < 0 || x > 390 || y < 0 || y > 700) return null
+  if (!hold && state.progression.level >= 21) return 'shoot'
   if (boat.splashedAt !== undefined) {
     return state.progression.level >= 17 && state.elapsed - boat.splashedAt >= .6 ? 'forget' : null
   }
   return boat.forgottenAt === undefined || state.elapsed - boat.forgottenAt >= 6 ? 'splash' : null
 }
 
-export function targetCouple(state: RowingState, id: number, random = Math.random) {
+export function targetCouple(state: RowingState, id: number, random = Math.random, hold = false) {
   const boat = state.couples.find(b => b.id === id)
   if (!boat) return
-  const kind = coupleAction(state, boat)
-  if (!kind) return
+  const kind = coupleAction(state, boat, hold)
+  if (!kind || state.shot) return
+  if (kind === 'shoot') {
+    if (state.calendar.chat || state.calendar.celebration || state.daily.chat || state.encounter
+      || state.ryoMood.speech || state.dialogue !== null || (state.chiefVisit && !state.chiefVisit.done)
+      || (state.progression.presentation && state.progression.presentation.phase !== 'reveal')) return
+    launchShot(state, boat, state.progression.level >= 22 && state.lastShotBy === 'ryo' ? 'shiro' : 'ryo')
+    return
+  }
   if (kind === 'splash') {
     boat.splashedAt = state.elapsed
     delete boat.forgottenAt
@@ -210,7 +221,7 @@ function updateTraffic(state: RowingState, random: () => number) {
 }
 
 function tickCoupleChat(state: RowingState, dt: number, random: () => number) {
-  const busy = grapeVisiting(state.grapeTime) || state.progression.presentation || state.calendar.chat || state.dialogue !== null || state.encounter || state.daily.chat || state.ryoMood.speech || (state.chiefVisit && !state.chiefVisit.done)
+  const busy = state.shot || grapeVisiting(state.grapeTime) || state.progression.presentation || state.calendar.chat || state.dialogue !== null || state.encounter || state.daily.chat || state.ryoMood.speech || (state.chiefVisit && !state.chiefVisit.done)
   const chat = state.coupleChat, boat = state.couples.find(b => b.id === chat?.boatId)
   if (busy && !state.progression.presentation && (chat?.kind === 'splash' || chat?.kind === 'forget')
     && boat && coupleVisible(boat, state.cameraY, state.cameraX)) return
@@ -292,7 +303,7 @@ export function chooseRyoAction(minutes: number, effort: boolean, draw: number):
 
 /** Admit one complete exchange; ambient collision speech cannot interrupt a conversation. */
 function canStartBoatSpeech(state: RowingState) {
-  return !state.opening && !grapeVisiting(state.grapeTime) && !state.progression.presentation && !state.calendar.chat && state.dialogue === null && !state.encounter && !state.ryoMood.speech
+  return !state.opening && !state.shot && !grapeVisiting(state.grapeTime) && !state.progression.presentation && !state.calendar.chat && state.dialogue === null && !state.encounter && !state.ryoMood.speech
     && (!state.daily.chat || state.daily.chat.kind === 'random')
     && (!state.chiefVisit || state.chiefVisit.done)
 }
@@ -404,7 +415,11 @@ export function tickRowing(state: RowingState, dt: number, random: () => number 
     if (state.encounter.age >= complaintSeconds(state.encounter) + 3.2) state.encounter = null
   }
   updateTraffic(state, random)
-  const presenting = Boolean(state.progression.presentation) || grapeVisiting(state.grapeTime)
+  if (state.shot) {
+    if (!state.calendar.chat && !state.calendar.celebration) state.shot.age += dt
+    if (state.shot.age >= SHOT_SECONDS || !state.couples.some(boat => boat.id === state.shot!.boatId)) delete state.shot
+  }
+  const presenting = Boolean(state.shot || state.progression.presentation) || grapeVisiting(state.grapeTime)
   tickCalendarDialogue(state.calendar, previousMinutes, state.minutes, dt,
     presenting || state.dialogue !== null || Boolean(state.encounter) || Boolean(state.daily.chat) || Boolean(state.chiefVisit && !state.chiefVisit.done))
   if (state.calendar.chat) state.laughUntil = 0
@@ -414,13 +429,14 @@ export function tickRowing(state: RowingState, dt: number, random: () => number 
     let hold: { x: number; y: number } | undefined
     const actionAt = boat.splashedAt ?? boat.forgottenAt
     const reacting = actionAt !== undefined && state.elapsed - actionAt < 7
+    const targeted = state.shot?.boatId === boat.id
     if (!talking && state.progression.level >= 10) {
       // Limit relative speed so passing boats remain reachable under propulsion.
       const dx = state.cameraX - previousCameraX, dy = state.cameraY - previousCameraY
-      const pace = reacting ? 1 : Math.max(0, 1 - 55 * dt / Math.max(.001, Math.hypot(dx, dy)))
+      const pace = reacting || targeted ? 1 : Math.max(0, 1 - 55 * dt / Math.max(.001, Math.hypot(dx, dy)))
       boat.x += dx * pace
       boat.y += dy * pace
-      if (reacting) hold = {
+      if (reacting || (targeted && (boat.y - state.cameraY < 105 || boat.y - state.cameraY > 590))) hold = {
         x: state.cameraX + Math.max(52, Math.min(338, boat.x - state.cameraX)),
         y: state.cameraY + Math.max(120, Math.min(560, boat.y - state.cameraY)),
       }
@@ -529,10 +545,18 @@ export function tickRowing(state: RowingState, dt: number, random: () => number 
   if (grapeVisiting(state.grapeTime)) {
     state.grapeTime = Math.min(GRAPE_DURATION, state.grapeTime + dt)
   } else if (state.grapeTime === undefined && grapeWindow(state.minutes) && !state.couples.length
-    && !state.progression.presentation && !state.progression.pending.length && !progressionBlocked(state)) {
+    && !state.shot && !state.progression.presentation && !state.progression.pending.length && !progressionBlocked(state)) {
     state.grapeTime = 0
   }
-  tickProgression(state.progression, dt, progressionBlocked(state))
+  const previousShow = state.progression.presentation
+  tickProgression(state.progression, dt, progressionBlocked(state) || Boolean(state.shot && !previousShow))
+  const unlocked = state.progression.presentation?.week
+  // Demonstrate a newly learned shot once, only if an ordinary boat is already on screen.
+  if (!previousShow && (unlocked === 21 || unlocked === 22)) {
+    const target = state.couples.filter(b => coupleAction(state, b) === 'shoot' && !b.departing)
+      .sort((a,b) => Math.hypot(a.x-state.x, a.y-state.y) - Math.hypot(b.x-state.x, b.y-state.y))[0]
+    if (target) launchShot(state, target, unlocked === 21 ? 'ryo' : 'shiro')
+  }
   tickSkillRuntime(state.skills, dt, state.elapsed, state)
   for (const point of state.trail) point.age += dt
   state.trail = state.trail.filter(point => point.age < 3)

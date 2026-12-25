@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createRowing, row, tickRowing, ryoForwardChance } from '../src/games/rowing/model.ts'
 import { createSkillRuntime, recordForwardStroke, strokeTechnique } from '../src/games/rowing/progression/skills.ts'
 import { createEvolution, forwardTechnique, pairTechnique, tickEvolution, movementProfile, speedLimit, realmAltitude, craftScale } from '../src/games/rowing/progression/evolution.ts'
-import { SKILLS, skillTitle, practiceAt } from '../src/games/rowing/progression/catalog.ts'
+import { SKILLS, skillAt, skillTitle, practiceAt, UPGRADE_DIALOGUE } from '../src/games/rowing/progression/catalog.ts'
 import { createProgression, advancePractice, tickProgression, LEVEL_UP_SECONDS } from '../src/games/rowing/progression/state.ts'
 import { captureSave, copySave, validateSave, SAVE_VERSION } from '../src/games/rowing/saves/format.ts'
 import { hullContact } from '../src/games/rowing/couples.ts'
@@ -34,9 +34,9 @@ test('weeks 9–12 steer away from a forward obstacle, bound tail bursts, surf, 
   m.speed=0;for(let i=0;i<50;i++)tickEvolution(e,12,40+i*.1,.1,m);assert.ok(e.altitude<.1)
 })
 
-test('weeks 13–16 stabilize and prolong real flight, clear low boats, land, and transition into cloud cruising',()=>{
-  const e=createEvolution();e.altitude=12;const m=motion(),base=motion();forwardTechnique(e,m,13,'shiro',10);forwardTechnique({...e},base,12,'shiro',10);assert.ok(m.spin<base.spin)
-  forwardTechnique(e,m,14,'ryo',10);assert.ok(e.airUntil>10)
+test('retired 13 and 14 no longer alter flight; 15 and 16 still fly and reach the clouds',()=>{
+  const e=createEvolution();e.altitude=12;const m=motion(),base=motion();forwardTechnique(e,m,13,'shiro',10);forwardTechnique({...e},base,12,'shiro',10);assert.equal(m.spin,base.spin)
+  forwardTechnique(e,m,14,'ryo',10);assert.equal(e.airUntil,0)
   pairTechnique(e,m,15,20,3);assert.ok(e.airUntil>=24);for(let i=0;i<15;i++)tickEvolution(e,15,20+i*.1,.1,m)
   assert.ok(e.altitude>50);assert.equal(movementProfile(15,e,21).airborne,true)
   e.airUntil=0;m.speed=0;for(let i=0;i<40;i++)tickEvolution(e,15,30+i*.1,.1,m);assert.equal(movementProfile(15,e,34).airborne,false)
@@ -55,9 +55,9 @@ test('weeks 17–20 leave directional star trails, add real tail thrust and mete
   assert.ok(speedLimit(20)>speedLimit(19))
 })
 
-test('weeks 21–26 add controlled turning, binary propulsion and three distinct mechanical upgrades',()=>{
-  const m=motion(),e=createEvolution();m.speed=90;const previous=structuredClone(m);forwardTechnique(e,m,21,'shiro',10);forwardTechnique(createEvolution(),previous,20,'shiro',10);assert.ok(m.spin<previous.spin)
-  const heading=m.heading;forwardTechnique(e,m,22,'ryo',10,[],.99);assert.notEqual(m.heading,heading)
+test('weeks 21–22 no longer steer; binary propulsion and the three mechanical upgrades are unchanged',()=>{
+  const m=motion(),e=createEvolution();m.speed=90;const previous=structuredClone(m);forwardTechnique(e,m,21,'shiro',10);forwardTechnique(createEvolution(),previous,20,'shiro',10);assert.equal(m.spin,previous.spin)
+  const heading=m.heading;forwardTechnique(e,m,22,'ryo',10,[],.99);assert.equal(m.heading,heading)
   m.spin=0;const a=structuredClone(m),b=structuredClone(m);pairTechnique(createEvolution(),a,22,10,1);pairTechnique(e,b,23,10,1);assert.ok(b.speed>a.speed);assert.ok(e.binaryUntil>10)
   for(const level of [24,25,26]){
     assert.ok(strokeTechnique(level,'shiro',false).thrust>strokeTechnique(level-1,'shiro',false).thrust)
@@ -70,19 +70,23 @@ test('weeks 21–26 add controlled turning, binary propulsion and three distinct
   assert.ok(movementProfile(26,e,50).turnLoss<movementProfile(25,e,50).turnLoss)
 })
 
-test('all 26 upgrades present in order including week 24, never duplicate or create unprovided dialogue',()=>{
+test('24 retained skills present in order, including week 24, with only the scripted dialogue',()=>{
   const p=createProgression();advancePractice(p,practiceAt(26),0);const seen=[]
-  for(let i=0;i<26;i++){
-    tickProgression(p,.1,false);assert.equal(p.presentation.week,i+1)
-    if (i===3 || i===4) {
+  for(const {week} of SKILLS){
+    tickProgression(p,.1,false);assert.equal(p.presentation.week,week)
+    if(week===20){
+      assert.equal(p.presentation.phase,'stars')
+      for(let j=0;j<100 && p.presentation.phase==='stars';j++)tickProgression(p,.1,false)
+    }
+    if (UPGRADE_DIALOGUE[week]) {
       assert.equal(p.presentation.phase,'dialogue')
       for(let j=0;j<350 && p.presentation.phase==='dialogue';j++)tickProgression(p,.1,false)
-      assert.equal(p.presentation.line,i===3 ? 7 : 1)
+      assert.equal(p.presentation.line,UPGRADE_DIALOGUE[week].length)
     }
     assert.equal(p.presentation.phase,'reveal');seen.push(p.presentation.week)
     for(let j=0;j<Math.ceil(LEVEL_UP_SECONDS*10)+1;j++)tickProgression(p,.1,false)
   }
-  assert.equal(new Set(seen).size,26);assert.equal(skillTitle(SKILLS[23]),'船体进化');assert.equal(SKILLS[23].name,null)
+  assert.equal(new Set(seen).size,24);assert.equal(skillTitle(skillAt(24)),'船体进化');assert.equal(skillAt(24).name,null)
   advancePractice(p,10000,0);assert.equal(p.level,26);assert.deepEqual(p.pending,[])
 })
 

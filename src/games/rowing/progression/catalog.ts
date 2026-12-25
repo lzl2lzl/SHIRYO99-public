@@ -36,20 +36,18 @@ const PLANNED_SKILLS: readonly SkillDefinition[] = [
   { week: 10, name: '尾巴并不可爱', owner: 'ryo', realm: 'river', milestone: false },
   { week: 11, name: 'Drift driving', owner: 'pair', realm: 'river', milestone: false },
   { week: 12, name: 'Fly Away!', owner: 'boat', realm: 'river', milestone: true },
-  { week: 13, name: '击溃吧！', owner: 'shiro', realm: 'river', milestone: false },
-  { week: 14, name: '不知道是什么东西！', owner: 'ryo', realm: 'river', milestone: false },
   { week: 15, name: '比翼双飞', owner: 'pair', realm: 'river', milestone: false },
   { week: 16, name: '月云', owner: 'boat', realm: 'clouds', milestone: true },
   { week: 17, name: '星屑マジック', owner: 'shiro', realm: 'clouds', milestone: false },
   { week: 18, name: '月云，了', owner: 'ryo', realm: 'clouds', milestone: false },
   { week: 19, name: 'RIDING', owner: 'pair', realm: 'clouds', milestone: false },
   { week: 20, name: '星巡りの観測者', owner: 'boat', realm: 'galaxy', milestone: true },
-  { week: 21, name: '士郎、行きまーす！', owner: 'shiro', realm: 'galaxy', milestone: false },
-  { week: 22, name: '了、行きまーす！', owner: 'ryo', realm: 'galaxy', milestone: false },
+  { week: 21, name: '击溃吧！', owner: 'ryo', realm: 'galaxy', milestone: false },
+  { week: 22, name: '不知道什么东西！', owner: 'shiro', realm: 'galaxy', milestone: false },
   { week: 23, name: 'Binary Idiot', owner: 'pair', realm: 'galaxy', milestone: false },
   // Week 24 has a supplied transformation but no supplied skill title yet.
   { week: 24, name: null, owner: 'boat', realm: 'galaxy', milestone: false },
-  { week: 25, name: '変身！', owner: 'boat', realm: 'galaxy', milestone: false },
+  { week: 25, name: '变身！', owner: 'boat', realm: 'galaxy', milestone: false },
   { week: 26, name: 'BREAK THE LIMITATION', owner: 'boat', realm: 'galaxy', milestone: true },
 ]
 
@@ -62,22 +60,22 @@ const LATER_ABILITIES: Record<number, { usage: string }> = {
   10: { usage: '了偶尔会用尾巴拍水加速。点情侣船试试，这回水全往他们那边去了。' },
   11: { usage: '连着两回划齐，就能顺着浪滑一段，转弯也少费些劲。' },
   12: { usage: '划快些，水翼就会把船托出水面。慢下来，又会落回去。' },
-  13: { usage: '离开水面以后，让士郎划一桨，落下去之前还能把船稳住。' },
-  14: { usage: '趁船还在空中，让了往前划，能多飞一小段。' },
   15: { usage: '两人连着三回划齐，就能从别的船头顶飞过去。落地时记得看看下面。' },
   16: { usage: '桨伸进云里，划起来轻了不少。小心，云里的船一样撞得上。' },
   17: { usage: '士郎划出的星光能稳住船头。再点一下冒火的情侣船，还能让他们忘了是谁泼的水。衣服就没办法了。' },
   18: { usage: '了往前划时，尾巴会拖出一点紫色星光，再推船一把。' },
   19: { usage: '两人划齐一回，就能顺着流星滑出去。前面要是有危险，还是先刹船。' },
   20: { usage: '到了银河，船还能划得更快。星星能穿过去，情侣船可不行。' },
-  21: { usage: '船越快，士郎这一桨越能稳住船头。只让他一个人划，照样会绕圈。' },
-  22: { usage: '划快了再让了往前划，他会顺着船头转过去，再把船稳住。' },
+  21: { usage: '轻点情侣船，月云了会朝它发射一颗子弹。长按还能泼水或消除记忆。' },
+  22: { usage: '轻点情侣船，士郎和月云了轮流发射子弹。长按还能泼水或消除记忆。' },
   23: { usage: '两人一起往前划，灰紫两道光就会汇在一起，推着船冲出去。刹船时看不到这一幕。' },
   24: { usage: '机械臂接过了桨。每一下都更有力了，擦船而过时也得多留点空。' },
   25: { usage: '护甲和推进器都展开了。还是一人一支桨，倒是划得更快了。' },
   26: { usage: '两个人一边一支光桨。划齐了能飞快地穿过银河，划不齐，就在银河里画个大圈。' },
 }
 export const SKILLS: readonly SkillDefinition[] = PLANNED_SKILLS.map(skill => ({ ...skill, ability: skill.ability ?? LATER_ABILITIES[skill.week] }))
+// Save IDs and timing stay stable even though 13 and 14 no longer grant skills.
+export const skillAt = (week: number) => SKILLS.find(skill => skill.week === week)
 // Week 24 has no supplied title: use a neutral interface label, not an invented skill name.
 export const skillTitle = (skill: SkillDefinition) => skill.name ?? '船体进化'
 
@@ -89,6 +87,12 @@ export const acquiredSkills = (level: number) => SKILLS.filter(skill => skill.we
 export interface UpgradeLine { who: 'shiro' | 'ryo'; text: string }
 /** Only supplied lines belong here. Keys are stable unlock numbers, independent of the displayed title. */
 export const UPGRADE_DIALOGUE: Readonly<Partial<Record<number, readonly UpgradeLine[]>>> = {
+  3: [
+    { who: 'shiro', text: '你可以起码努力划一下吗？' },
+    { who: 'ryo', text: '才不要？明明划船是士郎的工作' },
+    { who: 'shiro', text: '你不想回家吗' },
+    { who: 'ryo', text: '哦，随便' },
+  ],
   4: [
     { who: 'shiro', text: '了く你不觉得很奇怪吗' },
     { who: 'ryo', text: '这难道还需要问？？' },
@@ -101,6 +105,22 @@ export const UPGRADE_DIALOGUE: Readonly<Partial<Record<number, readonly UpgradeL
   5: [
     { who: 'shiro', text: '我明明只是一个职场新人，为什么要这样对我……' },
   ],
+  6: [
+    { who: 'ryo', text: '啊！！！！好烦！' },
+    { who: 'shiro', text: '同感' },
+    { who: 'ryo', text: '啊！！！！！！😡' },
+    { who: 'ryo', text: '😡😡😡' },
+    { who: 'shiro', text: '好吵' },
+  ],
+  19: [
+    { who: 'ryo', text: 'Riding riding～🎶' },
+    { who: 'shiro', text: 'Riding riding……💤' },
+  ],
+  20: [
+    { who: 'ryo', text: '士郎，你会射箭吗？快把天上这个吵到我眼睛的东西打下来？？！？' },
+  ],
+  21: [{ who: 'ryo', text: '击溃吧！' }],
+  22: [{ who: 'shiro', text: '不知道什么东西！' }],
 }
 
 /** Space required by successive manoeuvres; interpolation is continuous, not a level-up jump. */

@@ -1,3 +1,4 @@
+export const STARS_SECONDS = 9.4
 export const LEVEL_UP_SECONDS = 4.4
 
 /** The note shares the simulation clock with dialogue and saved games. */
