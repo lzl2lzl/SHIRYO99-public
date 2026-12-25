@@ -97,7 +97,7 @@ test('old saves keep their progress and previously maxed boats see both new scen
   assert.equal(migrated.state.progression.practiceSeconds,(practiceAt(23)+practiceAt(24))/2)
   assert.deepEqual(migrated.state.progression.pending,[23])
   assert.equal(original.state.progression.practiceSeconds,967.5)
-  assert.equal(SKILLS.length,23)
+  assert.equal(SKILLS.length,19)
   const maxed=save(setup(26))
   maxed.version=3
   Object.assign(maxed.state.progression,{practiceSeconds:1055,pending:[24,26]})

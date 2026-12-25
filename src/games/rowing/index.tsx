@@ -233,7 +233,7 @@ export function RowingGame({ onExit }: GameScreenProps) {
   const shot = !calendarLine && !state.calendar.celebration ? state.shot : undefined
   const target = shot && state.couples.find(boat => boat.id === shot.boatId)
   const offset = shot ? recoil(shot, reduced) : { x: 0, y: 0 }
-  const shooter = seats[shot?.who === 'ryo' ? 1 : 0]
+  const shooter = seats[1]
   const firing = shot && shotLine(shot)
   const upgradeLine = firing ? (firing.who === 'couple' ? undefined : firing)
     : upgradeMoment ? upgradeDialogue(state.progression) : undefined
@@ -337,18 +337,19 @@ export function RowingGame({ onExit }: GameScreenProps) {
     <div className="rowing-boat-layer rowing-couples">
       {state.couples.map(boat => {
         const action = coupleAction(state, boat)
+        const holdAction = action === 'shoot' ? coupleAction(state, boat, true) : null
         const hit = target === boat
         const splashed = boat.splashedAt !== undefined
         const since = state.elapsed - (boat.splashedAt ?? boat.forgottenAt ?? -100)
         const angle = boat.heading * 180 / Math.PI, stroke = reduced || boat.stopped ? 0 : Math.sin(boat.strokePhase ?? 0) * 24
-        return <div key={boat.id} className="rowing-boat rowing-couple" data-wet={splashed} data-boat={boat.id} data-chief={boat.chiefSurname} data-style={boat.motion?.style} data-departing={boat.departing || false} data-stopped={boat.stopped || false}
+        return <div key={boat.id} className="rowing-boat rowing-couple" data-wet={splashed} data-hit={boat.attackedAt !== undefined} data-boat={boat.id} data-chief={boat.chiefSurname} data-style={boat.motion?.style} data-departing={boat.departing || false} data-stopped={boat.stopped || false}
           style={{ left: `${(boat.x - state.cameraX) / 390 * 100}%`, top: `${(boat.y - state.cameraY) / 700 * 100}%`, transform: `translate(-50%, -50%) translate(${hit ? offset.x : 0}px,${hit ? offset.y : 0}px) rotate(${angle}deg)` }}>
           <svg className="rowing-hull" aria-hidden="true" viewBox="-110 -125 220 250"><EvolutionHull level={skillLevel >= 20 ? 20 : skillLevel >= 16 ? 16 : 0} evolution={evolution} elapsed={state.elapsed} reduced={reduced} back couple/><BoatHull/><EvolutionHull level={skillLevel >= 20 ? 20 : skillLevel >= 16 ? 16 : 0} evolution={evolution} elapsed={state.elapsed} reduced={reduced} couple/>
             <g className="rowing-oar rowing-oar-left" style={{ transform: `rotate(${stroke - 12}deg)` }}><path d="M-22 3L-91 26" stroke="#5e544f" strokeWidth="4" strokeLinecap="round"/><path d="M-77 20L-105 30" stroke="#e8d4b3" strokeWidth="11" strokeLinecap="round"/></g>
             <g className="rowing-oar rowing-oar-right" style={{ transform: `rotate(${-stroke + 12}deg)` }}><path d="M22 3L91 26" stroke="#5e544f" strokeWidth="4" strokeLinecap="round"/><path d="M77 20L105 30" stroke="#e8d4b3" strokeWidth="11" strokeLinecap="round"/></g>
             <g transform={`rotate(${-angle})`}>
               {[-1, 1].map(side => <path key={side} className="rowing-couple-heart" transform={`translate(${side * 18} ${side * 8}) scale(1.3)`} d="M0 11C-4 7 -16 0 -13 -8C-10 -16 -2 -12 0 -7C2 -12 10 -16 13 -8C16 0 4 7 0 11Z"/>)}
-              {splashed && <path d="M-14 -31l-5 -12 11 4 7 -13 5 13 13 -6 -4 14" fill="#ffe0a3" stroke="#953c57" strokeWidth="3"/>}
+              {(splashed || boat.attackedAt !== undefined) && <path d="M-14 -31l-5 -12 11 4 7 -13 5 13 13 -6 -4 14" fill="#ffe0a3" stroke="#953c57" strokeWidth="3"/>}
               {since < 1.4 && <g opacity={Math.min(1, (1.4 - since) * 2)}>
                 {Array.from({ length: 10 }, (_, i) => {
                   const phase = reduced ? .5 : since / 1.4
@@ -361,8 +362,10 @@ export function RowingGame({ onExit }: GameScreenProps) {
               </g>}
             </g>
           </svg>
-          {action && <button className="rowing-couple-target" data-action={action}
-            aria-label={action === 'shoot' ? '轻点向情侣船发射子弹，长按泼水或消除记忆' : action === 'splash' ? '让月云了向这对情侣泼水' : '让宇都木士郎消除这对情侣被泼水的记忆'}
+          {action && <button className="rowing-couple-target" data-action={action} data-hold={holdAction}
+            aria-label={action !== 'shoot' ? '让月云了向这对情侣泼水'
+              : '轻点让月云了发射子弹' + (holdAction === 'forget' ? '，长按让宇都木士郎消除这对情侣被攻击的记忆'
+                : holdAction === 'splash' ? '，长按让月云了泼水' : '')}
             onPointerDown={event => {
               if (event.button !== 0) return
               event.currentTarget.dataset.start = String(event.timeStamp)
@@ -425,7 +428,7 @@ export function RowingGame({ onExit }: GameScreenProps) {
     {upgradeMoment?.phase === 'stars' && <StarMeeting age={upgradeMoment.age} size={size} reduced={reduced}/>}
     {state.grapeTime !== undefined && <NightGrape time={state.grapeTime} size={size} seats={seats} reduced={reduced}/>}
     {state.calendar.celebration && <BirthdayMoment celebration={state.calendar.celebration} reduced={reduced}/>}
-    {upgradeMoment && <LevelUpMoment moment={upgradeMoment} reduced={reduced}/>}
+    {upgradeMoment && upgradeMoment.phase !== 'brake' && <LevelUpMoment moment={upgradeMoment} reduced={reduced}/>}
     <button className="rowing-tree-entry" onClick={() => showTree(true)} aria-label="打开技能树" aria-haspopup="dialog">
       <SkillTreeIcon/><span>技能树</span>
     </button>

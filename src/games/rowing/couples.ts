@@ -10,6 +10,7 @@ export interface CoupleBoat {
   id: number; x: number; y: number; heading: number; motion?: CoupleMotion
   chiefChecked?: boolean; chiefSurname?: string; chiefGreeted?: boolean; chiefNight?: number
   chiefTalking?: boolean
+  attackedAt?: number
   splashedAt?: number
   forgottenAt?: number
   bumped?: boolean

@@ -16,7 +16,7 @@ export const createSkillRuntime = (): SkillRuntime => ({ waiting: null, lastPair
 export const PAIR_WINDOW = .3
 export const STREAK_WINDOW = 1.4
 
-/** Technique changes only a successful forward stroke, never Ryo's willingness draw. */
+/** Solo reverse strokes do not get the forward thrust bonus. */
 export function strokeTechnique(level: number, who: SkillRower, reverse: boolean) {
   const trained = !reverse && level >= (who === 'shiro' ? 1 : 2)
   const engine = reverse ? 1 : level >= 26 ? 1.95 : level >= 25 ? 1.6 : level >= 24 ? 1.35 : 1
@@ -39,7 +39,7 @@ export function recordForwardStroke(runtime: SkillRuntime, motion: SkillMotion, 
   runtime.streak = elapsed - runtime.lastPairAt <= STREAK_WINDOW ? Math.min(4, runtime.streak + 1) : 1
   runtime.lastPairAt = elapsed; runtime.pairs++; runtime.dashUntil = elapsed + 1.15
   if (pairTechnique(runtime.evolution, motion, level, elapsed, runtime.streak, danger) === 'brake') {
-    runtime.streak = 0; runtime.dashUntil = elapsed; return
+    runtime.streak = 0; runtime.dashUntil = elapsed; return 'brake'
   }
   motion.spin *= .18
   motion.speed = Math.min(speedLimit(level), motion.speed + 10 + (level >= 4 ? runtime.streak * 3 : 0))

@@ -1,12 +1,13 @@
-import { IMPLEMENTED_WEEK, MAX_PRACTICE_SECONDS, skillAt, UPGRADE_DIALOGUE, practiceAt, type UpgradeLine } from './catalog.ts'
+import { BRAKE_LINES, IMPLEMENTED_WEEK, MAX_PRACTICE_SECONDS, skillAt, UPGRADE_DIALOGUE, practiceAt, type UpgradeLine } from './catalog.ts'
 
 import { STARS_SECONDS, LEVEL_UP_SECONDS } from './presentation.ts'
 export { LEVEL_UP_SECONDS } from './presentation.ts'
-export interface UpgradePresentation { week: number; phase: 'stars' | 'dialogue' | 'reveal'; line: number; age: number }
+export interface UpgradePresentation { week: number; phase: 'brake' | 'stars' | 'dialogue' | 'reveal'; line: number; age: number }
 export interface ProgressionState {
   level: number
   practiceSeconds: number
   pending: number[]
+  brakeStory?: 'queued' | 'played'
   presentation: UpgradePresentation | null
 }
 export function createProgression(completedWeek = 0): ProgressionState {
@@ -30,6 +31,7 @@ export function advancePractice(state: ProgressionState, dt: number, timeSinceIn
 
 export function upgradeDialogue(state: ProgressionState, lines = UPGRADE_DIALOGUE): UpgradeLine | undefined {
   const current = state.presentation
+  if (current?.phase === 'brake') return BRAKE_LINES[current.line]
   return current?.phase === 'dialogue' ? lines[current.week]?.[current.line] : undefined
 }
 
@@ -47,14 +49,21 @@ export function tickProgression(state: ProgressionState, dt: number, blocked: bo
       return
     }
     const dialogue = upgradeDialogue(state, lines)
-    const duration = current.phase === 'dialogue' ? Math.max(3.2, Array.from(dialogue?.text ?? '').length * .15 + 1.2) : LEVEL_UP_SECONDS
+    const duration = dialogue ? Math.max(3.2, Array.from(dialogue?.text ?? '').length * .15 + 1.2) : LEVEL_UP_SECONDS
     if (current.age >= duration) {
       current.age = 0
-      if (current.phase === 'dialogue') {
+      if (current.phase === 'brake') {
+        if (++current.line >= BRAKE_LINES.length) state.presentation = null
+      } else if (current.phase === 'dialogue') {
         current.line++
         if (current.line >= (lines[current.week]?.length ?? 0)) current.phase = 'reveal'
       } else state.presentation = null
     }
+    return
+  }
+  if (state.brakeStory === 'queued' && !state.pending.includes(7)) {
+    state.brakeStory = 'played'
+    state.presentation = { week: 7, phase: 'brake', line: 0, age: 0 }
     return
   }
   const week = state.pending.shift()

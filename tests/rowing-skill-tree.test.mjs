@@ -10,10 +10,10 @@ test('tree derives all and only awarded, implemented abilities with effects and 
   assert.deepEqual(acquiredSkills(0),[])
   for(let level=1;level<=IMPLEMENTED_WEEK;level++){
     const skills=acquiredSkills(level)
-    assert.deepEqual(skills.map(s=>s.week),Array.from({length:level},(_,i)=>i+1).filter(w=>w!==13 && w!==14 && w!==24))
+    assert.deepEqual(skills.map(s=>s.week),Array.from({length:level},(_,i)=>i+1).filter(w=>![8,9,13,14,15,17,24].includes(w)))
     assert.ok(skills.every(s=>skillTitle(s)&&s.ability.usage && !('summary' in s.ability)))
   }
-  assert.equal(acquiredSkills(26).length,23)
+  assert.equal(acquiredSkills(26).length,19)
   assert.deepEqual(acquiredSkills(4).map(s=>skillTone(s.owner)),['silver','violet','woven','woven'])
 })
 

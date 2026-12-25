@@ -69,6 +69,7 @@ export function SkillTree({ level, onClose }: { level: number; onClose: () => vo
       {active && <section className="rowing-tree-detail" key={active.week} aria-live="polite">
         <h3>{skillTitle(active)}</h3>
         <p>{active.ability?.usage}</p>
+        {active.week === 22 && <small>长按被攻击的情侣船，让士郎消除记忆</small>}
       </section>}
     </div>
   </div>

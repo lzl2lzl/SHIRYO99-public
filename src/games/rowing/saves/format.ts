@@ -2,7 +2,7 @@ import { ACHIEVEMENT, endingCue } from '../ending.ts'
 import { BINARY_SECONDS, shotDuration, shotLine } from '../couple-shot.ts'
 import { GRAPE_DURATION, grapeFrame, grapeVisiting } from '../night-grape.ts'
 import { createRowing, START_MINUTE, clockDisplayAt, type RowingState } from '../model.ts'
-import { IMPLEMENTED_WEEK, MAX_PRACTICE_SECONDS, UPGRADE_DIALOGUE, practiceAt } from '../progression/catalog.ts'
+import { BRAKE_LINES, skillAt, IMPLEMENTED_WEEK, MAX_PRACTICE_SECONDS, UPGRADE_DIALOGUE, practiceAt } from '../progression/catalog.ts'
 import { createEvolution } from '../progression/evolution.ts'
 
 export const SAVE_FORMAT = 'SHIRYO99/i-hate-rowing'
@@ -39,7 +39,7 @@ const calendarChat = object({ ...timedLines, key: text(24), birthday: nullable(r
 const motion = object({ speed: number(0, 200), lane: number(-1000, 1000), amplitude: number(0, 500), frequency: positive, phase: n,
   pulseFrequency: positive, pulsePhase: n, style: one('steady', 'resting', 'wobbly', 'fast', 'distracted'), direction: one(-1, 1), pauseLength: positive, cycle: number(.01, 1e6) })
 const boat = object({ id: integer(), x: n, y: n, heading: n, motion: optional(motion), chiefChecked: optional(boolean), chiefSurname: optional(text(20)),
-  chiefGreeted: optional(boolean), chiefNight: optional(integer()), chiefTalking: optional(boolean), splashedAt: optional(positive), forgottenAt: optional(positive), bumped: optional(boolean), departing: optional(boolean), departureReason: optional(one('collision','spin','closing')),
+  chiefGreeted: optional(boolean), chiefNight: optional(integer()), chiefTalking: optional(boolean), attackedAt: optional(positive), splashedAt: optional(positive), forgottenAt: optional(positive), bumped: optional(boolean), departing: optional(boolean), departureReason: optional(one('collision','spin','closing')),
   departureRemark: optional(boolean), accidentalContact: optional(boolean), nextChatAt: optional(n), strokePhase: optional(n), stopped: optional(boolean) })
 const action = one('rest','stroke','strong','refuse','push','reverse','miss'), moodLine = one('tired','protest','huff')
 const point = { x: n, y: n, age: positive }
@@ -47,14 +47,16 @@ const stateRule = object({
   opening: nullable(one('ryo','shiro','boarding','guide','guide-gap','guide-start')), openingAge: positive,
   elapsed: positive, activeSeconds: positive, minutes: number(START_MINUTE, 5e8), x: n, y: n, heading: n, spin: number(-3,3), speed: number(-1000,1000),
   effort: boolean, eveningSeen: boolean, dialogue: nullable(one(0,1)), dialogueAge: positive, lastShiro: n, lastRyo: n,
+  pendingRyo: optional(one('reverse','miss','refuse','push')),
   shiroAction: action, ryoAction: action, shiroUntil: n, ryoUntil: n,
   ryoMood: object({ strokes: integer(), phase: one('cooperating','strike','mischief'), nagCount: integer(), lastNag: n, lastReverse: n, revenge: boolean,
     reverseSpoken: boolean, pending: array(moodLine, 3), speech: nullable(moodLine), age: positive }),
   progression: object({ level: integer(0, IMPLEMENTED_WEEK), practiceSeconds: number(0, MAX_PRACTICE_SECONDS), pending: array(integer(1, IMPLEMENTED_WEEK), IMPLEMENTED_WEEK),
-    presentation: nullable(object({ week: integer(1, IMPLEMENTED_WEEK), phase: one('stars','dialogue','reveal'), line: integer(0,40), age: positive })) }),
+    brakeStory: optional(one('queued','played')),
+    presentation: nullable(object({ week: integer(1, IMPLEMENTED_WEEK), phase: one('brake','stars','dialogue','reveal'), line: integer(0,40), age: positive })) }),
   skills: object({ waiting: nullable(object({ who: rower, at: n })), lastPairAt: n, streak: integer(0,4), pairs: integer(), dashUntil: n, wakeTimer: positive,
     wake: array(object({ ...point, heading: n }), 24),
-    evolution: object({ charge: number(0,100), altitude: number(0,180), airUntil: n, surfUntil: n, meteorUntil: n,
+    evolution: object({ charge: optional(number(0,100)), altitude: number(0,180), airUntil: n, surfUntil: n, meteorUntil: n,
       tailUntil: n, tailStarsUntil: n, starUntil: n, binaryUntil: n, brakeUntil: n, lastTail: n, realmMix: number(0,2), form: number(0,3) }) }),
   laughUntil: n, shiroStrokes: integer(), ryoStrokes: integer(), taps: integer(), distance: positive, turnTravel: positive,
   trail: array(object(point), 64), trailTimer: positive, cameraY: n, cameraX: n, couples: array(boat, 32), nextCoupleId: integer(),
@@ -128,26 +130,39 @@ export function validateSave(value: unknown): SaveFile {
   for (const chat of [s.daily.chat, ...s.daily.pending, s.calendar.chat, s.calendar.pending, s.coupleChat]) {
     if (chat && (!chat.lines.length || chat.line >= chat.lines.length)) throw new Error('存档中的对白进度不完整。')
   }
-  if (s.couples.some(b => (b.splashedAt !== undefined && (b.forgottenAt !== undefined || b.splashedAt > s.elapsed || s.progression.level < 10))
+  if (s.couples.some(b => (b.attackedAt !== undefined && (b.attackedAt > s.elapsed || s.progression.level < 21 || b.forgottenAt !== undefined))
+    || (b.splashedAt !== undefined && (b.forgottenAt !== undefined || b.splashedAt > s.elapsed || s.progression.level < 10))
     || (b.forgottenAt !== undefined && (b.forgottenAt > s.elapsed || s.progression.level < 17)))) throw new Error('情侣船的记忆记录不完整。')
   const ids = new Set(s.couples.map(b => b.id))
   if (ids.size !== s.couples.length || s.couples.some(b => b.id >= s.nextCoupleId)) throw new Error('存档中的船只记录不完整。')
   for (const event of [s.encounter, s.chiefVisit, s.coupleChat, s.shot]) if (event && !ids.has(event.boatId)) throw new Error('存档中的说话船只不存在。')
   if (s.chiefVisit && s.chiefVisit.done !== (s.chiefVisit.line === 9)) throw new Error('存档中的课长对话进度不完整。')
   const p = s.progression
-  const retired = (id: number) => id === 13 || id === 14 || id === 24
+  const retired = (id: number) => !skillAt(id)
   if (p.pending.some(retired)) p.pending = p.pending.filter(w => !retired(w))
   if (p.presentation && retired(p.presentation.week)) p.presentation = null
   const show = p.presentation
-  if ((s.endingTime !== undefined && (p.level !== 26 || p.pending.length || show || s.shot || s.opening))
+  if ((p.brakeStory && p.level < 7) || (s.pendingRyo && p.level < 3)
+    || (show?.phase === 'brake' && (show.week !== 7 || p.brakeStory !== 'played' || !BRAKE_LINES[show.line]))
+    || (s.endingTime !== undefined && (p.level !== 26 || p.pending.length || show || s.shot || s.opening))
     || (s.shot && (s.shot.age > shotDuration(s.shot) || (s.shot.binary && p.level < 23)))
     || (show?.phase === 'stars' && (show.week !== 20 || show.line !== 0))
-    || (s.shot && (p.level < (s.shot.who === 'shiro' ? 22 : 21) || s.shot.who !== s.lastShotBy))) {
+    || (s.shot && (p.level < (s.lastShotBy === 'shiro' ? 22 : 21) || s.shot.who !== s.lastShotBy))) {
     throw new Error('存档中的技能演出进度不完整。')
   }
   if ((p.practiceSeconds + 1e-7 < practiceAt(p.level) || (p.level < IMPLEMENTED_WEEK && p.practiceSeconds >= practiceAt(p.level + 1))) || p.pending.some((week,i) => week > p.level || (i > 0 && week <= p.pending[i-1]))
     || (show && (show.week > p.level || p.pending.includes(show.week)))
     || (show?.phase === 'dialogue' && !UPGRADE_DIALOGUE[show.week]?.[show.line])) throw new Error('存档中的技能进度与当前版本不匹配。')
+  // Older v4 saves may contain the retired spin charge or a shot from Shiro.
+  delete (s.skills.evolution as {charge?: number}).charge
+  if (s.lastShotBy === 'shiro') {
+    if (s.shot) s.shot.who = 'ryo'
+    s.lastShotBy = 'ryo'
+  }
+  if (p.level < 22) {
+    if (s.coupleChat?.kind === 'forget') s.coupleChat = null
+    for (const boat of s.couples) delete boat.forgottenAt
+  }
   if (legacy && p.level >= 23) {
     // Players who reached the former endless mode still get both new scenes.
     if (show?.week === 23 || show?.week === 26) p.presentation = null
@@ -189,6 +204,6 @@ export function checkpointKey(s: RowingState) {
     s.daily.chat?.kind, s.daily.chat?.line, s.calendar.chat?.key, s.calendar.chat?.line, s.calendar.celebration?.birthday,
     s.endingTime === undefined ? '' : endingCue(s.endingTime).at,
     s.shot?.binary && shotLine(s.shot).who, s.shot?.binary && shotLine(s.shot).text,
-    s.shot?.boatId, s.shot?.who, grapeVisiting(s.grapeTime), grapeFrame(s.grapeTime)?.line?.at,
+    s.progression.brakeStory, s.shot?.boatId, s.shot?.who, grapeVisiting(s.grapeTime), grapeFrame(s.grapeTime)?.line?.at,
     s.chiefVisit?.boatId, s.chiefVisit?.line, s.chiefVisit?.done, s.ryoMood.phase, s.ryoMood.reverseSpoken].join('|')
 }

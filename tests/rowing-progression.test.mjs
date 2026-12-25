@@ -13,12 +13,12 @@ const scene = (level = 0) => {
 }
 const wait = (s, seconds) => { for (let i = 0; i < Math.round(seconds * 100); i++) tickRowing(s, .01, () => .99) }
 
-test('the 23 named entries unlock once, with 24 folded into 25', () => {
-  assert.equal(SKILLS.length, 23); assert.equal(SKILLS.find(s=>s.week===24), undefined)
+test('the 19 retained entries unlock once, keeping the original times and IDs', () => {
+  assert.equal(SKILLS.length, 19); assert.equal(SKILLS.find(s=>s.week===24), undefined)
   assert.equal(SKILLS.at(-1).name, 'BREAK THE LIMITATION')
   assert.equal(IMPLEMENTED_WEEK, 26)
   const p = createProgression(); advancePractice(p, practiceAt(26), 0)
-  const weeks=Array.from({length:26},(_,i)=>i+1).filter(n=>n!==13 && n!==14 && n!==24)
+  const weeks=Array.from({length:26},(_,i)=>i+1).filter(n=>![8,9,13,14,15,17,24].includes(n))
   assert.deepEqual(SKILLS.map(s=>s.week),weeks)
   assert.equal(p.level, 26); assert.deepEqual(p.pending, weeks)
   advancePractice(p, practiceAt(26), 0); advancePractice(p, practiceAt(1), 0)
@@ -82,7 +82,7 @@ test('weeks 1 and 2 improve actual thrust, turning precision and settling, not w
   }
 })
 
-test('week 3 requires two successful distinct strokes within 300 ms in either order', () => {
+test('week 3 makes both paddles go forward within 300 ms in either order', () => {
   for (const order of [['shiro', 'ryo'], ['ryo', 'shiro']]) {
     const baseline = scene(2), trained = scene(3)
     baseline.spin = trained.spin = 1
@@ -94,8 +94,17 @@ test('week 3 requires two successful distinct strokes within 300 ms in either or
     assert.ok(trained.skills.wake.length > 0)
   }
   for (const draw of [.52, .9]) {
-    const s = scene(3); row(s, 'shiro'); row(s, 'ryo', () => draw)
-    assert.equal(s.skills.pairs, 0); assert.equal(s.skills.waiting, null)
+    for (const order of [['shiro','ryo'],['ryo','shiro']]) {
+      const s = scene(3)
+      row(s, order[0], () => draw); wait(s,.22); row(s, order[1], () => draw)
+      assert.equal(s.skills.pairs,1); assert.equal(s.skills.waiting,null)
+      assert.equal(s.ryoAction,'stroke'); assert.equal(s.shiroAction,'stroke')
+      assert.equal(s.pendingRyo,undefined); assert.equal(s.ryoMood.speech,null)
+    }
+    const solo=scene(3);row(solo,'ryo',()=>draw);wait(solo,.32)
+    assert.equal(solo.ryoAction,draw===.52?'reverse':'miss')
+    row(solo,'shiro')
+    assert.equal(solo.skills.pairs,0)
   }
   const late = scene(3); row(late, 'shiro'); wait(late, .31); row(late, 'ryo', () => .1)
   assert.equal(late.skills.pairs, 0)
@@ -108,7 +117,7 @@ test('week 4 consecutive pairs build bounded acceleration and bow lift; a miss b
   }
   assert.equal(b.skills.streak, 3); assert.ok(b.speed > a.speed); assert.ok(b.distance > a.distance)
   assert.ok(bowLift(b.skills, 4, b.elapsed) > 0); assert.ok(b.speed <= 78)
-  row(b, 'ryo', () => .9); assert.equal(b.skills.streak, 0)
+  row(b, 'ryo', () => .9); wait(b,.31); assert.equal(b.skills.streak, 0)
   assert.equal(bowLift(b.skills, 4, b.elapsed), 0)
   wait(b, 4); assert.equal(b.skills.wake.length, 0)
   const runtime = createSkillRuntime(), motion = { speed: 40, spin: 1, heading: Math.PI / 2 }

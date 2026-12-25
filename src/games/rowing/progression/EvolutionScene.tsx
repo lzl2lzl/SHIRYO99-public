@@ -45,7 +45,6 @@ export function EvolutionHull({ level, evolution: e, elapsed, reduced, back = fa
     </g>}
     {level>=16&&<ellipse cy="57" rx="88" ry="30" fill={level>=20?'#bfa4eb':'#e7e9f1'} opacity={level>=20?.12:.35}/>}
     {!couple&&<>
-      {e.charge>2&&<circle r="105" fill="none" stroke="#cbb8eb" strokeWidth="2" strokeDasharray={`${e.charge*6.5} 660`} transform={`rotate(${reduced?0:elapsed*30})`} opacity={.15+e.charge/180}/>}
       {elapsed<e.surfUntil&&<g fill="none" stroke="#f3f2ed" opacity=".55"><path d="M-67 40Q-100 95 -65 120M67 40Q100 95 65 120"/></g>}
       {elapsed<e.meteorUntil&&<path d="M-26 65L0 220L26 65Z" fill="#c6b7ee" opacity=".28"/>}
       {elapsed<e.binaryUntil&&<g strokeWidth="9" strokeLinecap="round" opacity=".65"><path d="M-28 55Q-54 110 -8 160" stroke="#dedbe5"/><path d="M28 55Q54 110 8 160" stroke="#ab7fe9"/></g>}
@@ -53,7 +52,6 @@ export function EvolutionHull({ level, evolution: e, elapsed, reduced, back = fa
     </>}
   </g>
   return <g className="rowing-evolution-hull" aria-hidden="true">
-    {level>=8&&<path d="M-46 56Q0 85 46 56" fill="none" stroke="#aa8ec9" strokeWidth="3"/>}
     {level>=16&&<g fill="none" stroke="#e9e5f2" opacity=".85"><path d="M-49 -44Q-26 -77 -5 -82M49 -44Q26 -77 5 -82" strokeWidth="3"/></g>}
     {level>=20&&<path d="M0 -99L9 -78L0 -68L-9 -78Z" fill="#e1cef8"/>}
     {arms>0&&<g opacity={arms} stroke="#5f556e" strokeWidth="2" strokeLinejoin="round">

@@ -21,24 +21,20 @@ export const MAX_PRACTICE_SECONDS = PRACTICE_MILESTONES[PRACTICE_MILESTONES.leng
 
 const PLANNED_SKILLS: readonly SkillDefinition[] = [
   { week: 1, name: '大概是一个可靠的人', owner: 'shiro', realm: 'river', milestone: false,
-    ability: { usage: '士郎这一桨划得远了些。松开手，船也能早些停下打转。' } },
+    ability: { usage: '为了补上月云了偷懒的工作，士郎这一桨划得远了些。' } },
   { week: 2, name: '勉强划一下', owner: 'ryo', realm: 'river', milestone: false,
-    ability: { usage: '了肯往前划的时候，船走得更直，也更远。反着划的时候就另说了。' } },
+    ability: { usage: '月云了勉强往前划的时候，船会走得更稳，虽然反着划的时候就另说了。' } },
   { week: 3, name: '谁要和你配合啊？', owner: 'pair', realm: 'river', milestone: false,
-    ability: { usage: '同时按住两个人，或紧接着点另一个。两桨都往前，船就会稳住，往前窜一截。' } },
+    ability: { usage: '同时按住两个人，或紧接着点另一个，两桨都会往前。' } },
   { week: 4, name: '好想回家！', owner: 'boat', realm: 'river', milestone: true,
-    ability: { usage: '两人接连划齐，船会一桨比一桨快，直到第四回。中间乱了拍子，就得重新找节奏。' } },
+    ability: { usage: '两人如果动作整齐，船就会一桨比一桨快' } },
   { week: 5, name: '好想上班！', owner: 'shiro', realm: 'river', milestone: false },
   { week: 6, name: '尾巴很可爱哦', owner: 'ryo', realm: 'river', milestone: false },
   { week: 7, name: '文明驾驶', owner: 'pair', realm: 'river', milestone: false },
-  { week: 8, name: '輪舞', owner: 'boat', realm: 'river', milestone: true },
-  { week: 9, name: '讨厌情侣', owner: 'shiro', realm: 'river', milestone: false },
   { week: 10, name: '尾巴并不可爱', owner: 'ryo', realm: 'river', milestone: false },
   { week: 11, name: 'Drift driving', owner: 'pair', realm: 'river', milestone: false },
   { week: 12, name: 'Fly Away!', owner: 'boat', realm: 'river', milestone: true },
-  { week: 15, name: '比翼双飞', owner: 'pair', realm: 'river', milestone: false },
   { week: 16, name: '月云', owner: 'boat', realm: 'clouds', milestone: true },
-  { week: 17, name: '星屑マジック', owner: 'shiro', realm: 'clouds', milestone: false },
   { week: 18, name: '月云，了', owner: 'ryo', realm: 'clouds', milestone: false },
   { week: 19, name: 'RIDING', owner: 'pair', realm: 'clouds', milestone: false },
   { week: 20, name: '星巡りの観測者', owner: 'boat', realm: 'galaxy', milestone: true },
@@ -50,23 +46,19 @@ const PLANNED_SKILLS: readonly SkillDefinition[] = [
 ]
 
 const LATER_ABILITIES: Record<number, { usage: string }> = {
-  5: { usage: '打转的时候让士郎补一桨，船头就好扳回来了。' },
+  5: { usage: '月云了捣乱的时候让士郎补一桨，船头就好扳回来了。' },
   6: { usage: '了往前划时，尾巴会帮着掌舵。' },
   7: { usage: '划得太快又在转弯，或前面有船时，两人一起下桨就能刹住。' },
-  8: { usage: '转圈攒下的劲，等两人划齐了就能一下子使出来。要是先刹了船，这股劲还能留着。' },
-  9: { usage: '迎面来船时让士郎划，他会往空处让一让。离得太近，还会慢下来。' },
   10: { usage: '了偶尔会用尾巴拍水加速。点情侣船试试，这回水全往他们那边去了。' },
-  11: { usage: '连着两回划齐，就能顺着浪滑一段，转弯也少费些劲。' },
-  12: { usage: '划快些，水翼就会把船托出水面。慢下来，又会落回去。' },
-  15: { usage: '两人连着三回划齐，就能从别的船头顶飞过去。落地时记得看看下面。' },
-  16: { usage: '桨伸进云里，划起来轻了不少。小心，云里的船一样撞得上。' },
-  17: { usage: '士郎划出的星光能稳住船头。再点一下冒火的情侣船，还能让他们忘了是谁泼的水。衣服就没办法了。' },
+  11: { usage: '连着两次划整齐，就能获得buff' },
+  12: { usage: '学会了滑翔' },
+  16: { usage: '桨伸进云里，船真的会飞了。' },
   18: { usage: '了往前划时，尾巴会拖出一点紫色星光，再推船一把。' },
   19: { usage: '两人划齐一回，就能顺着流星滑出去。前面要是有危险，还是先刹船。' },
   20: { usage: '到了银河，船还能划得更快。星星能穿过去，情侣船可不行。' },
-  21: { usage: '轻点情侣船，月云了会朝它发射一颗子弹。长按还能泼水或消除记忆。' },
-  22: { usage: '轻点情侣船，士郎和月云了轮流发射子弹。长按还能泼水或消除记忆。' },
-  23: { usage: '击中情侣船后，听听他们说了什么。两人一起往前划，还能合力加速。' },
+  21: { usage: '轻点情侣船，月云了会朝它发射一颗子弹。' },
+  22: { usage: '糟糕，月云了乱攻击情侣。为了避免麻烦，现在宇都木士郎学会了消除情侣被攻击的记忆' },
+  23: { usage: '好甜蜜？' },
   25: { usage: '机械臂接过了桨，护甲和推进器随之展开。' },
   26: { usage: '到达永不完结的彼岸。' },
 }
@@ -81,6 +73,11 @@ export const skillTone = (owner: SkillOwner) => owner === 'shiro' ? 'silver' : o
 export const acquiredSkills = (level: number) => SKILLS.filter(skill => skill.week <= level && skill.week <= IMPLEMENTED_WEEK && skill.ability)
 
 export interface UpgradeLine { who: 'shiro' | 'ryo'; text: string }
+export const BRAKE_LINES: readonly UpgradeLine[] = [
+  { who: 'shiro', text: '啊抱歉！' },
+  { who: 'shiro', text: '咦，真的停下了？' },
+]
+
 /** Only supplied lines belong here. Keys are stable unlock numbers, independent of the displayed title. */
 export const UPGRADE_DIALOGUE: Readonly<Partial<Record<number, readonly UpgradeLine[]>>> = {
   3: [
@@ -108,6 +105,27 @@ export const UPGRADE_DIALOGUE: Readonly<Partial<Record<number, readonly UpgradeL
     { who: 'ryo', text: '😡😡😡' },
     { who: 'shiro', text: '好吵' },
   ],
+  10: [
+    { who: 'ryo', text: '这群情侣好麻烦，什么时候可以让他们离我们远点啊？？' },
+    { who: 'shiro', text: '了くん，文明驾驶哦' },
+    { who: 'ryo', text: '要你管！' },
+    { who: 'shiro', text: '诶' },
+    { who: 'ryo', text: '付出代价吧！' },
+  ],
+  11: [
+    { who: 'ryo', text: 'Drift driving⚡' },
+    { who: 'shiro', text: 'Drift driving⚡⚡⚡' },
+  ],
+  12: [
+    { who: 'ryo', text: '这艘船好慢啊，它就不能飞吗？天知道什么时候能离开这里？' },
+    { who: 'shiro', text: '天也不知道' },
+    { who: 'ryo', text: '你就不能会飞吗？？回答我？现在学会飞我给你涨工资？？' },
+    { who: 'shiro', text: '哇～我也想学' },
+  ],
+  16: [
+    { who: 'ryo', text: '……？？？' },
+    { who: 'shiro', text: '真的诶，了くん好厉害' },
+  ],
   19: [
     { who: 'ryo', text: 'Riding riding～🎶' },
     { who: 'shiro', text: 'Riding riding……💤' },
@@ -122,6 +140,5 @@ export const UPGRADE_DIALOGUE: Readonly<Partial<Record<number, readonly UpgradeL
 /** Space required by successive manoeuvres; interpolation is continuous, not a level-up jump. */
 export const SPACE_MILESTONES = [
   { week: 0, scale: 1 }, { week: 1, scale: 1.8 }, { week: 4, scale: 3 },
-  { week: 8, scale: 4.5 }, { week: 12, scale: 6 }, { week: 16, scale: 8 },
   { week: 20, scale: 11 }, { week: 26, scale: 15 },
 ] as const

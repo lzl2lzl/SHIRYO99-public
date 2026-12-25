@@ -26,21 +26,25 @@ test('only the targeted couple remembers the splash, even across saves', () => {
   const identity = { runId: 'couples', startedAt: '2026-01-01T00:00:00Z' }
   const loaded = copySave(captureSave(identity, s, 480)).state
   loaded.progression = createProgression(17)
-  assert.equal(coupleAction(loaded, loaded.couples[0]), 'forget')
-  targetCouple(loaded, 0)
+  assert.equal(coupleAction(loaded, loaded.couples[0]), null)
+  loaded.progression = createProgression(21)
+  assert.equal(coupleAction(loaded, loaded.couples[0],true), null)
+  loaded.progression = createProgression(22)
+  assert.equal(coupleAction(loaded, loaded.couples[0],true), 'forget')
+  targetCouple(loaded, 0, Math.random, true)
   assert.equal(loaded.coupleChat.kind, 'forget')
   assert.equal(copySave(captureSave(identity, loaded, 480)).state.couples[0].splashedAt, undefined)
-  assert.equal(coupleAction(loaded, loaded.couples[0]), null)
+  assert.equal(coupleAction(loaded, loaded.couples[0],true), null)
   loaded.couples[1].chiefSurname = '佐藤'
   assert.equal(coupleAction(loaded, loaded.couples[1]), null)
 })
 
 test('wet couples retaliate on contact, but forget the incident after Shiro intervenes', () => {
   for (const erase of [false,true]) {
-    const s = daytime(20)
-    targetCouple(s, 0)
+    const s = daytime(22)
+    targetCouple(s, 0,Math.random,true)
     s.elapsed = 1
-    if (erase) targetCouple(s, 0)
+    if (erase) targetCouple(s, 0,Math.random,true)
     Object.assign(s.couples[0], { x:s.x, y:s.y })
     tickRowing(s,.05,()=>.4)
     assert.equal(s.encounter.complaint.includes('还你'), !erase)

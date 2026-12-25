@@ -1,8 +1,8 @@
 import type { CoupleBoat } from './couples.ts'
-import type { Rower, RowingState } from './model.ts'
+import type { RowingState } from './model.ts'
 import { UPGRADE_DIALOGUE } from './progression/catalog.ts'
 
-export interface CoupleShot { boatId: number; who: Rower; age: number; dx: number; dy: number; binary?: boolean }
+export interface CoupleShot { boatId: number; who: 'ryo'; age: number; dx: number; dy: number; binary?: boolean }
 export const IMPACT = 1.4
 export const SHOT_SECONDS = 4.6
 const echo = 'I wanna spend my days with you'
@@ -16,18 +16,18 @@ export const BINARY_LINES = [
 export const BINARY_SECONDS = 15.8
 export const shotDuration = (shot: CoupleShot) => shot.binary ? BINARY_SECONDS : SHOT_SECONDS
 
-export function launchShot(state: RowingState, boat: CoupleBoat, who: Rower, binary = false) {
+export function launchShot(state: RowingState, boat: CoupleBoat, binary = false) {
   const dx = boat.x - state.x, dy = boat.y - state.y
   const length = Math.hypot(dx, dy)
-  state.shot = { boatId: boat.id, who, age: 0, dx: length ? dx / length : 0, dy: length ? dy / length : -1 }
+  state.shot = { boatId: boat.id, who: 'ryo', age: 0, dx: length ? dx / length : 0, dy: length ? dy / length : -1 }
   if (binary) state.shot.binary = true
-  state.lastShotBy = who
+  state.lastShotBy = 'ryo'
   state.coupleChat = null
   state.coupleChatNextAt = state.elapsed + shotDuration(state.shot) + 1
 }
 
 export function shotLine(shot: CoupleShot) {
-  if (shot.age < IMPACT) return UPGRADE_DIALOGUE[shot.who === 'ryo' ? 21 : 22]![0]
+  if (shot.age < IMPACT) return UPGRADE_DIALOGUE[21]![0]
   if (shot.binary) {
     for (let i = BINARY_LINES.length - 1; i >= 0; i--) {
       if (shot.age >= BINARY_LINES[i].at) return BINARY_LINES[i]
