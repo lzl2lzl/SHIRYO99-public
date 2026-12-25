@@ -1,9 +1,17 @@
+import { REPLAY_DURATION, replayFrame } from '../../app/heart-motion.ts'
+
 // Every beat follows foreground game time. Save, pause and resume use this same clock.
 export const FRACTURE = 5.2
 export const VOID = 7.6
 export const LAST_WORDS = 26.6
 export const WALK = LAST_WORDS + 3.2 + 1.8
-export const ACHIEVEMENT = WALK + 4.4
+export const HEARTS = WALK + 4.4
+export const ACHIEVEMENT = HEARTS + REPLAY_DURATION / 1000
+export function endingHeartFrame(time: number, reduced = false) {
+  // Old completed saves stopped at HEARTS. Play the new closing beat on resume.
+  if (time < HEARTS) return null
+  return replayFrame(reduced || time >= ACHIEVEMENT ? 1 : (time - HEARTS) * 1000 / REPLAY_DURATION, 1)
+}
 export const EPILOGUE = [
   { at: 0, lines: ['永不完结的彼岸'] },
   { at: 2.6, lines: ['祖鲁之神'] },
@@ -15,6 +23,7 @@ export const EPILOGUE = [
   { at: LAST_WORDS, lines: ['好无聊，我要划船'], speaker: 'ryo' },
   { at: LAST_WORDS + 3.2, lines: ['好的'], speaker: 'shiro' },
   { at: WALK, lines: [] },
+  { at: HEARTS, lines: [] },
   { at: ACHIEVEMENT, lines: ['讨厌划船', '已达成', 'BREAK THE LIMITATION', '成就'] },
 ] as const
 

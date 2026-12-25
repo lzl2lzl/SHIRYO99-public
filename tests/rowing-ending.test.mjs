@@ -5,7 +5,7 @@ import { createProgression } from '../src/games/rowing/progression/state.ts'
 import { practiceAt, SKILLS } from '../src/games/rowing/progression/catalog.ts'
 import { captureSave, copySave, newRunIdentity, validateSave, SAVE_VERSION, checkpointKey } from '../src/games/rowing/saves/format.ts'
 import { shotLine, BINARY_SECONDS } from '../src/games/rowing/couple-shot.ts'
-import { ACHIEVEMENT, EPILOGUE, endingCue } from '../src/games/rowing/ending.ts'
+import { ACHIEVEMENT, HEARTS, EPILOGUE, endingCue, endingHeartFrame } from '../src/games/rowing/ending.ts'
 
 const setup = level => Object.assign(createRowing(() => .2), {
   effort: true, eveningSeen: true, minutes: 2000, trafficNextAt: 1e6, coupleChatNextAt: 1e6,
@@ -65,7 +65,7 @@ test('the final crossing waits for current speech and has one resumable clock th
   const {minutes,elapsed,x,y}=s
   const seen=[]
   let key
-  for(let i=0;i<780;i++){
+  for(let i=0;i<Math.ceil(ACHIEVEMENT * 20) + 10;i++){
     if(checkpointKey(s)!==key){
       key=checkpointKey(s)
       seen.push(endingCue(s.endingTime))
@@ -108,4 +108,23 @@ test('old saves keep their progress and previously maxed boats see both new scen
   step(s,360)
   assert.ok(s.endingTime>0)
   assert.deepEqual(copySave(save(s)).state.progression.pending,[])
+})
+
+test('rowing lights the fishing hearts after both exits, completes one turn and restores the final controls',()=>{
+  assert.equal(endingHeartFrame(HEARTS-.01), null)
+  assert.equal(endingHeartFrame(36).phase, 'lighting')
+  assert.equal(endingHeartFrame(HEARTS+.91).lights.every(l=>l===1), true)
+  assert.equal(endingHeartFrame(HEARTS+1.26).core, 1)
+  const s=setup(26)
+  s.endingTime=HEARTS+2.16
+  const middle=endingHeartFrame(copySave(save(s)).state.endingTime)
+  assert.ok(Math.abs(middle.rotation-Math.PI/2)<1e-6)
+  assert.equal(middle.ready,false)
+  assert.equal(endingHeartFrame(HEARTS+2.99).ready,false)
+  assert.equal(endingHeartFrame(HEARTS+3).rotation, Math.PI*2)
+  assert.equal(endingHeartFrame(HEARTS+3).ready,true)
+  step(s,52)
+  assert.equal(s.endingTime,ACHIEVEMENT)
+  assert.equal(endingHeartFrame(s.endingTime).actions,1)
+  assert.deepEqual(endingHeartFrame(HEARTS,true),endingHeartFrame(ACHIEVEMENT))
 })

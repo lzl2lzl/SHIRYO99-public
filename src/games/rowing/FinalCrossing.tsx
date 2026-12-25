@@ -1,6 +1,7 @@
 import { memo, type ComponentType, type CSSProperties } from 'react'
 import type { Rower } from './model'
-import { ACHIEVEMENT, FRACTURE, LAST_WORDS, VOID, WALK, endingCue } from './ending'
+import { ReplayEmblem } from '../../app/HeartMotion'
+import { endingHeartFrame, FRACTURE, LAST_WORDS, VOID, WALK, endingCue } from './ending'
 import './ending.css'
 
 interface Cast {
@@ -125,11 +126,12 @@ export function Ending({ time, reduced, Portrait, BoatHull, replay, exit, tree }
   const age = time - cue.at
   const walk = unit((time - WALK) / 3.9)
   const together = ease(unit((time - LAST_WORDS + 1) / 1.1))
-  const finished = time >= ACHIEVEMENT
+  const heart = endingHeartFrame(time, reduced)
+  const reveal = heart ? ease(heart.actions) : 0
   return <section className="rowing-ending" data-cue={cue.at} aria-label="永不完结的彼岸">
     <div className="rowing-sky" style={{transform: reduced ? undefined : `translateY(${-time*.24}%)`}}><Galaxy/></div>
     {time < VOID && <Shore time={time} reduced={reduced} BoatHull={BoatHull} Portrait={Portrait}/>}
-    {time >= VOID && !finished && (['ryo','shiro'] as const).map((who,i) => {
+    {time >= VOID && !heart && (['ryo','shiro'] as const).map((who,i) => {
       const side = i ? 1 : -1
       const beat = walk * Math.PI * 13 + i * Math.PI
       const y = 66 + side * 5 * (1 - together) + walk * 59
@@ -149,11 +151,17 @@ export function Ending({ time, reduced, Portrait, BoatHull, replay, exit, tree }
       style={{opacity:reduced ? 1 : unit(age*3)}} role="status">
       {cue.lines.map(line => <p key={line}>{line}</p>)}
     </div>}
-    {finished && <div className="rowing-finale" role="status">
-      <p>结局</p><h2>讨厌划船</h2>
-      <div className="rowing-final-star" aria-hidden="true">✦</div>
-      <p>已达成「<strong>BREAK THE LIMITATION</strong>」成就</p>
-      <div><button onClick={replay}>重看结局</button><button onClick={tree}>技能树</button><button onClick={exit}>返回大厅</button></div>
+    {heart && <div className="rowing-finale" data-sequence={heart.phase}>
+      <div className="rowing-ending-emblem" style={{ transform: 'translate(-50%,-50%) scale(' + (1 - reveal * .27) + ')' }}>
+        <ReplayEmblem frame={heart}/>
+      </div>
+      {heart.ready && <div className="rowing-ending-result" style={{opacity: reveal}}>
+        <div role="status">
+          <div className="rowing-ending-title"><p>结局</p><h2>讨厌划船</h2></div>
+          <p className="rowing-achievement">已达成「<strong>BREAK THE LIMITATION</strong>」成就</p>
+        </div>
+        <div><button onClick={replay}>重看结局</button><button onClick={tree}>技能树</button><button onClick={exit}>返回大厅</button></div>
+      </div>}
     </div>}
   </section>
 }

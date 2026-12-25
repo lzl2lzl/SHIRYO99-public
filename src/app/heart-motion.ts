@@ -5,15 +5,15 @@ export interface HeartPoint { x: number; y: number }
 export const clampUnit = (value: number) => Math.max(0, Math.min(1, value))
 export const easeOut = (value: number) => 1 - (1 - clampUnit(value)) ** 3
 
-/** Light the ring, reveal 99, then accelerate two turns before offering either action. */
-export function replayFrame(progress: number) {
+/** Light the ring, reveal 99, then accelerate before offering either action. */
+export function replayFrame(progress: number, turns: 1 | 2 = 2) {
   const elapsed = clampUnit(progress) * REPLAY_DURATION
   const spin = clampUnit((elapsed - 1320) / 1680)
   const actions = clampUnit((elapsed - 3000) / 400)
   return {
     lights: Array.from({ length: 8 }, (_, index) => clampUnit((elapsed - index * 110) / 100)),
     core: easeOut((elapsed - 960) / 300),
-    rotation: spin ** 2 * Math.PI * 4,
+    rotation: spin ** 2 * Math.PI * 2 * turns,
     glow: clampUnit((elapsed - 1260) / 260) * (1 - actions * .65),
     ready: elapsed >= 3000,
     actions,

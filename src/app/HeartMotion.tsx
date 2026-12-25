@@ -55,6 +55,17 @@ export function HeartTransition({ entry, onComplete }: { entry: HeartEntry; onCo
   </>
 }
 
+export function ReplayEmblem({ frame }: { frame: ReturnType<typeof replayFrame> }) {
+  return <div className="heart-replay-emblem" aria-hidden="true" style={{ filter: `drop-shadow(0 0 ${frame.glow * 5}px rgb(209 169 255 / ${frame.glow * .85})) drop-shadow(0 0 ${frame.glow * 17}px rgb(159 87 245 / ${frame.glow * .6}))` }}>
+    <span className="heart-replay-core" style={{ opacity: frame.core, transform: `scale(${.65 + frame.core * .35}) rotate(${frame.rotation}rad)` }}><Heart /><span>99</span></span>
+    {Array.from({ length: 8 }, (_, index) => {
+      const angle = -Math.PI / 2 + index * Math.PI / 4 + frame.rotation
+      return <span key={index} className={`heart-replay-orbit heart-replay-orbit-${index % 2}`} data-lit={frame.lights[index] === 1} style={{ opacity: .12 + frame.lights[index] * .88,
+        transform: `translate(${Math.cos(angle) * 82}px,${Math.sin(angle) * 82}px) rotate(${Math.sin(angle) * 22}deg)` }}><Heart /></span>
+    })}
+  </div>
+}
+
 export function HeartReplay({ onReplay, onExit, disabled }: { onReplay: () => void; onExit: () => void; disabled: boolean }) {
   const progress = useHeartSequence(REPLAY_DURATION)
   const frame = replayFrame(progress)
@@ -74,14 +85,7 @@ export function HeartReplay({ onReplay, onExit, disabled }: { onReplay: () => vo
         if (event.shiftKey && document.activeElement === actions[0]) { event.preventDefault(); actions[actions.length - 1].focus() }
         else if (!event.shiftKey && document.activeElement === actions[actions.length - 1]) { event.preventDefault(); actions[0].focus() }
       }}>
-      <div className="heart-replay-emblem" aria-hidden="true" style={{ filter: `drop-shadow(0 0 ${frame.glow * 5}px rgb(209 169 255 / ${frame.glow * .85})) drop-shadow(0 0 ${frame.glow * 17}px rgb(159 87 245 / ${frame.glow * .6}))` }}>
-        <span className="heart-replay-core" style={{ opacity: frame.core, transform: `scale(${.65 + frame.core * .35}) rotate(${frame.rotation}rad)` }}><Heart /><span>99</span></span>
-        {Array.from({ length: 8 }, (_, index) => {
-          const angle = -Math.PI / 2 + index * Math.PI / 4 + frame.rotation
-          return <span key={index} className={`heart-replay-orbit heart-replay-orbit-${index % 2}`} data-lit={frame.lights[index] === 1} style={{ opacity: .12 + frame.lights[index] * .88,
-            transform: `translate(${Math.cos(angle) * 82}px,${Math.sin(angle) * 82}px) rotate(${Math.sin(angle) * 22}deg)` }}><Heart /></span>
-        })}
-      </div>
+      <ReplayEmblem frame={frame}/>
       <div className="heart-replay-action" style={{ opacity: easeOut(pop), transform: `scale(${buttonScale})` }}>
         {ready ? <>
           <button ref={button} type="button" className="fishing-replay heart-replay-button" onClick={onReplay} disabled={disabled}>再来一次？</button>
