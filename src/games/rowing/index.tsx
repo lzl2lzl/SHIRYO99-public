@@ -3,6 +3,7 @@ import type { GameDefinition, GameScreenProps } from '../../engine/types'
 import { coupleAction, targetCouple, chiefLines, clockDisplayAt, createRowing, EVENING_LINES, complaintSeconds, periodAt, row, tickRowing, progressionBlocked, type Rower } from './model'
 import { bankPath, bankX, riverDetails } from './scenery'
 import { placeAside, placeResponse, rowingBounds, coupleTextBounds } from './bubble-layout'
+import { NightGrape } from './NightGrape'
 import { BirthdayMoment } from './BirthdayMoment'
 import { CALENDAR_EPOCH } from './calendar'
 import { RYO_MOOD_LINES } from './ryo-mood'
@@ -223,7 +224,8 @@ export function RowingGame({ onExit }: GameScreenProps) {
   const calendarChat = state.calendar.chat, calendarLine = calendarChat?.lines[calendarChat.line]
   const coupleChat = state.coupleChat, coupleLine = coupleChat?.lines[coupleChat.line]
   const moodLine = state.ryoMood.speech ? RYO_MOOD_LINES[state.ryoMood.speech] : null
-  const upgradeLine = upgradeDialogue(state.progression)
+  const upgradeMoment = progressionBlocked(state) ? null : state.progression.presentation
+  const upgradeLine = upgradeMoment ? upgradeDialogue(state.progression) : undefined
   const complaining = Boolean(encounter && encounter.age < complaintSeconds(encounter))
   const couple = state.couples.find(boat => boat.id === (encounter?.boatId ?? (chiefLine ? visit?.boatId : coupleChat?.boatId)))
   const response = calendarLine?.text ?? (encounter ? complaining ? encounter.complaint : encounter.apology : dailyLine?.text ?? chiefLine?.text ?? moodLine ?? upgradeLine?.text ?? coupleLine ?? '')
@@ -235,9 +237,11 @@ export function RowingGame({ onExit }: GameScreenProps) {
   const coupleCenter = speakingCouple ? { x: (speakingCouple.x - state.cameraX) / 390 * size.width, y: 50 + (speakingCouple.y - state.cameraY) / 700 * (size.height - 50) } : undefined
   const retaliation = complaining && couple?.splashedAt !== undefined && encounter?.complaint === '泼完水还撞人？！还你！'
   const encounterAnchor = coupleCenter ?? { x: responseSeat.x, y: responseSeat.y - 108 * boatScale }
+  // On phones the booth return tab occupies the right edge beside the upper speech bubble.
+  const responseView = upgradeLine && size.width < 420 ? { ...size, width: size.width - 32 } : size
   const responseWidth = plainCouple
     ? Math.min(202, size.width - 32, 24 + response.length * 15)
-    : Math.min(300, size.width - 32, Math.max(112, response.length * 16 + 44, responseSpeaker.length * 12 + 44))
+    : Math.min(300, responseView.width - 32, Math.max(112, response.length * 16 + 44, responseSpeaker.length * 12 + 44))
   const responseHeight = measuredResponse.text === response && measuredResponse.width === responseWidth ? measuredResponse.height
     : plainCouple ? Math.ceil(response.length * 15 / (responseWidth - 24)) * 23 : 62 + Math.ceil(response.length * 16 / (responseWidth - 40)) * 26
   const protectedBoat = rowingBounds({ x: (state.x - state.cameraX) / 390 * size.width, y: 50 + (state.y - state.cameraY) / 700 * (size.height - 50) - elevation }, radians, boatScale * hullScale, seats)
@@ -252,7 +256,7 @@ export function RowingGame({ onExit }: GameScreenProps) {
   useLayoutEffect(() => {
     lastAside.current = aside && speakingCouple ? { id: speakingCouple.id, below: aside.below, complaint: complaining } : null
   })
-  const responsePosition = aside ?? placeResponse(size, encounterAnchor, protectedBoat, responseWidth, responseHeight, speakerBounds)
+  const responsePosition = aside ?? placeResponse(responseView, encounterAnchor, protectedBoat, responseWidth, responseHeight, speakerBounds)
   useLayoutEffect(() => {
     const element = responseElement.current
     if (!element) return
@@ -372,12 +376,13 @@ export function RowingGame({ onExit }: GameScreenProps) {
       style={{ left: bubbleLeft, top: bubbleY, width: bubbleWidth, '--row-tail-x': `${Math.max(18, Math.min(bubbleWidth - 18, speakerSeat.x - bubbleLeft))}px` } as CSSProperties}>
       <span>{dialogue.speaker}</span><p>{dialogue.text}</p>
     </div> : null}
-    {!dialogue && response ? <div ref={responseElement} className={`${plainCouple ? 'rowing-couple-aside' : 'rowing-dialogue'} rowing-response ${calendarLine ? 'rowing-calendar-response' : encounter ? 'rowing-collision-response' : dailyLine ? 'rowing-daily-response' : chiefLine ? 'rowing-chief-response' : moodLine ? 'rowing-mood-response' : 'rowing-couple-response'}`} role="status" aria-label={plainCouple ? responseSpeaker : undefined} data-chat={calendarChat ? calendarChat.birthday ? 'birthday' : 'holiday' : dailyChat?.kind ?? (moodLine ? state.ryoMood.speech : coupleChat?.kind)} data-speaker={responseWho} data-boat={speakingCouple?.id} data-below={responsePosition.below}
+    {!dialogue && response ? <div ref={responseElement} className={`${plainCouple ? 'rowing-couple-aside' : 'rowing-dialogue'} rowing-response ${calendarLine ? 'rowing-calendar-response' : encounter ? 'rowing-collision-response' : dailyLine ? 'rowing-daily-response' : chiefLine ? 'rowing-chief-response' : moodLine ? 'rowing-mood-response' : upgradeLine ? 'rowing-upgrade-response' : 'rowing-couple-response'}`} role="status" aria-label={plainCouple ? responseSpeaker : undefined} data-chat={calendarChat ? calendarChat.birthday ? 'birthday' : 'holiday' : dailyChat?.kind ?? (moodLine ? state.ryoMood.speech : upgradeLine ? 'upgrade' : coupleChat?.kind)} data-speaker={responseWho} data-boat={speakingCouple?.id} data-below={responsePosition.below}
       key={plainCouple ? String(speakingCouple?.id) + complaining : 'dialogue'} style={{ opacity: aside?.opacity, left: responsePosition.left, top: responsePosition.top, transform: 'none', width: responseWidth, '--row-tail-x': `${responsePosition.tailX}px` } as CSSProperties}>
       {!plainCouple && <span>{responseSpeaker}</span>}<p>{response}</p>
     </div> : null}
+    {state.grapeTime !== undefined && <NightGrape time={state.grapeTime} size={size} seats={seats} reduced={reduced}/>}
     {state.calendar.celebration && <BirthdayMoment celebration={state.calendar.celebration} reduced={reduced}/>}
-    {state.progression.presentation?.phase === 'reveal' && !progressionBlocked(state) && <LevelUpMoment moment={state.progression.presentation} reduced={reduced}/>}
+    {upgradeMoment && <LevelUpMoment moment={upgradeMoment} reduced={reduced}/>}
     <button className="rowing-tree-entry" onClick={() => showTree(true)} aria-label="打开技能树" aria-haspopup="dialog">
       <SkillTreeIcon/><span>技能树</span>
     </button>

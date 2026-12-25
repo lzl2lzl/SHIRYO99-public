@@ -4,12 +4,12 @@ import { noteFrame } from './presentation'
 
 export function LevelUpMoment({ moment, reduced }: { moment: UpgradePresentation; reduced: boolean }) {
   const skill = SKILLS[moment.week - 1]
-  const frame = noteFrame(moment.age, reduced)
+  if (!skill.name) return null
+  // A scripted unlock writes its title once, holds it while the characters talk, then fades.
+  const frame = noteFrame(moment.age, reduced, moment.phase === 'dialogue', moment.line > 0)
   return <div className="rowing-margin-note" role="status" data-owner={skill.owner}
     style={{ opacity: frame.opacity, transform: `translateY(${frame.rise}px)` }}>
-    {skill.ability?.summary.split(/(?<=[，。！？])/u).map((part, index) =>
-      <span key={index} style={{ display: 'inline-block', maxWidth: '100%' }}>{part}</span>
-    )}
+    {skill.name}
     <svg viewBox="0 0 180 10" preserveAspectRatio="none" aria-hidden="true">
       <path d="M2 7Q52 1 132 5T175 6" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - frame.ink}
         fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>

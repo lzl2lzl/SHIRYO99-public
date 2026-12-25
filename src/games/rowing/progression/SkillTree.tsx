@@ -40,7 +40,7 @@ export function SkillTree({ level, onClose }: { level: number; onClose: () => vo
         {rows.map(row => <div key={row[0].week} className="rowing-branch" data-split={row.length === 2}>
           {row.map(skill => <button key={skill.week} className="rowing-tree-node" data-owner={skill.owner}
             aria-pressed={selected === skill.week} onClick={() => setSelected(skill.week)}>
-            <i aria-hidden="true"/><small>{SKILL_OWNERS[skill.owner]}</small>
+            <i aria-hidden="true"/>{skill.name && <small>{SKILL_OWNERS[skill.owner]}</small>}
             <span>{skillTitle(skill)}</span>
           </button>)}
         </div>)}

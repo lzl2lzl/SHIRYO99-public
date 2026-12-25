@@ -1,3 +1,4 @@
+import { GRAPE_DURATION, grapeFrame, grapeVisiting } from '../night-grape.ts'
 import { createRowing, START_MINUTE, clockDisplayAt, type RowingState } from '../model.ts'
 import { IMPLEMENTED_WEEK, MAX_PRACTICE_SECONDS, UPGRADE_DIALOGUE, practiceAt } from '../progression/catalog.ts'
 import { createEvolution } from '../progression/evolution.ts'
@@ -57,6 +58,7 @@ const stateRule = object({
   trail: array(object(point), 64), trailTimer: positive, cameraY: n, cameraX: n, couples: array(boat, 32), nextCoupleId: integer(),
   encounter: nullable(object({ boatId: integer(), complaint: text(), apology: text(), age: positive })),
   chiefVisit: nullable(object({ boatId: integer(), surname: text(20), line: integer(0,9), age: positive, masked: boolean, done: boolean, holdX: optional(n), holdY: optional(n) })),
+  grapeTime: optional(number(0, GRAPE_DURATION)),
   firstChiefSeen: boolean, daily: object({ chat: nullable(dailyChat), pending: array(dailyChat, 32), lastFinished: n }),
   calendar: object({ chat: nullable(calendarChat), pending: nullable(calendarChat), celebration: nullable(object({ birthday: rower, age: positive })) }),
   collisionCooldown: positive, collisions: integer(), trafficNextAt: n,
@@ -143,7 +145,8 @@ export function freshRun() {
 }
 export function checkpointKey(s: RowingState) {
   const action = s.coupleChat?.kind === 'splash' || s.coupleChat?.kind === 'forget' ? s.coupleChat : null
-  return [action?.boatId, action?.kind, s.opening, s.dialogue, s.progression.level, s.progression.presentation?.week, s.progression.presentation?.phase,
+  return [action?.boatId, action?.kind, s.opening, s.dialogue, s.progression.level, s.progression.presentation?.week, s.progression.presentation?.phase, s.progression.presentation?.line,
     s.daily.chat?.kind, s.daily.chat?.line, s.calendar.chat?.key, s.calendar.chat?.line, s.calendar.celebration?.birthday,
+    grapeVisiting(s.grapeTime), grapeFrame(s.grapeTime)?.line?.at,
     s.chiefVisit?.boatId, s.chiefVisit?.line, s.chiefVisit?.done, s.ryoMood.phase, s.ryoMood.reverseSpoken].join('|')
 }

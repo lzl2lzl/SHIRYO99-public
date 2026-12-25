@@ -53,6 +53,12 @@ body:has(.rowing-screen) { padding: 0; background: #dbe7e6; }
 .rowing-dialogue p { margin: 9px 0 0; font-size: 16px; line-height: 1.6; }
 .rowing-dialogue i { display: block; text-align: right; font-style: normal; font-size: 12px; }
 .rowing-response { pointer-events: none; }
+.rowing-grape { position: absolute; z-index: 4; pointer-events: none; transform: translate(-50%, -50%); }
+.rowing-grape-response { padding: 9px 14px 10px; border-radius: 14px; }
+.rowing-grape-response span { display: block; line-height: 16px; }
+.rowing-grape-response p { margin-top: 3px; line-height: 23px; text-wrap: pretty; }
+.rowing-grape-response[data-speaker="grape"] { text-align: center; }
+.rowing-grape-response[data-speaker="grape"] span { color: #674392; }
 .rowing-couple-aside { position: absolute; z-index: 5; color: var(--row-ink); text-align: center; }
 .rowing-couple-aside p { margin: 0; font-size: 14px; line-height: 22px; font-weight: 500; overflow-wrap: anywhere; text-wrap: pretty; }
 .rowing-response span { color: #845b77; }

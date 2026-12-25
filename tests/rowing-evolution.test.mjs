@@ -73,7 +73,13 @@ test('weeks 21–26 add controlled turning, binary propulsion and three distinct
 test('all 26 upgrades present in order including week 24, never duplicate or create unprovided dialogue',()=>{
   const p=createProgression();advancePractice(p,practiceAt(26),0);const seen=[]
   for(let i=0;i<26;i++){
-    tickProgression(p,.1,false);assert.equal(p.presentation.week,i+1);assert.equal(p.presentation.phase,'reveal');seen.push(p.presentation.week)
+    tickProgression(p,.1,false);assert.equal(p.presentation.week,i+1)
+    if (i===3 || i===4) {
+      assert.equal(p.presentation.phase,'dialogue')
+      for(let j=0;j<350 && p.presentation.phase==='dialogue';j++)tickProgression(p,.1,false)
+      assert.equal(p.presentation.line,i===3 ? 7 : 1)
+    }
+    assert.equal(p.presentation.phase,'reveal');seen.push(p.presentation.week)
     for(let j=0;j<Math.ceil(LEVEL_UP_SECONDS*10)+1;j++)tickProgression(p,.1,false)
   }
   assert.equal(new Set(seen).size,26);assert.equal(skillTitle(SKILLS[23]),'船体进化');assert.equal(SKILLS[23].name,null)
