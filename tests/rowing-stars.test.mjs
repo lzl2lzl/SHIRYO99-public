@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRowing, tickRowing, targetCouple, row } from '../src/games/rowing/model.ts'
+import { createRowing, tickRowing, targetCouple, row, createCoupleMotion } from '../src/games/rowing/model.ts'
 import { createProgression, upgradeDialogue } from '../src/games/rowing/progression/state.ts'
 import { UPGRADE_DIALOGUE, skillAt, practiceAt } from '../src/games/rowing/progression/catalog.ts'
 import { captureSave, copySave, newRunIdentity } from '../src/games/rowing/saves/format.ts'
@@ -8,7 +8,8 @@ import { IMPACT, recoil, shotLine } from '../src/games/rowing/couple-shot.ts'
 
 const game = level => Object.assign(createRowing(() => .3), {
   effort: true, eveningSeen: true, minutes: 2000, trafficNextAt: 1e6, coupleChatNextAt: 1e6,
-  progression: createProgression(level), couples: [{ id: 0, x: 90, y: 160, heading: 0 }],
+  // A steady boat heads away. A randomly distracted couple could independently collide during this test.
+  progression: createProgression(level), couples: [{ id: 0, x: 90, y: 160, heading: 0, motion: createCoupleMotion(() => .2) }],
 })
 const step = (s, frames=1) => { for(let i=0;i<frames;i++) tickRowing(s, .05, () => .4) }
 const load = s => copySave(captureSave(newRunIdentity(),s,-1000)).state
